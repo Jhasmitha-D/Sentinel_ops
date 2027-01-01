@@ -315,3 +315,7 @@ async def client_for(database):
     yield create
     for client in clients:
         await client.aclose()
+
+
+# Offline AI providers and local files (Thread 2)
+from tests.ai_fixtures import ai, gateway  # noqa: F401
