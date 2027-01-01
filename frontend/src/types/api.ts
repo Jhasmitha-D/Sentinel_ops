@@ -70,7 +70,7 @@ export interface Citation { title: string; version: number; chunk_id: string }
 export interface IncidentDraft { id: string; summary: string; severity: Severity; expires_at: string }
 export interface Proof { proof_hash: string; playbook: string; tools: string[]; model: string }
 export type StreamEvent =
-  | { type: "conversation"; conversation_id: string } // first event, only when history is on
+  | { type: "conversation"; conversation_id: string } // just before the answer, only when history is on
   | { type: "progress"; stage: Stage }
   | { type: "tool_call"; tool: string }
   | ({ type: "incident_draft" } & IncidentDraft)
@@ -137,7 +137,8 @@ export type SettingsPatch = Partial<EditableSettings> & {
 };
 // GET /spend
 export type SpendState = "ok" | "low_cost" | "blocked";
-export interface DailySpend { department_id: string; department_name: string; user_email: string | null; used_usd: number; limit_usd: number; state: SpendState }
+export interface DailySpend { department_id: string | null; department_name: string | null; // null: people without a primary department
+  user_email: string | null; used_usd: number; limit_usd: number; state: SpendState }
 export interface OrgSpend {
   month_used_usd: number; month_limit_usd: number; state: SpendState; reason: string | null;
   platform_cap_reached: boolean; daily: DailySpend[];

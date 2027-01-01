@@ -69,7 +69,7 @@ records its defaults, the additions it needed, and the choices made where it lef
 | --- | --- |
 | Opening an old version's file | `GET /api/documents/{id}/versions/{version}/file`, organisation-wide Admin only; every opening is logged |
 | Confirming a removal | `DELETE` on a document takes `?confirm=true` |
-| Continuing a stored chat | With history on, the first stream event is `conversation` with its id; `GET /api/chat/conversations/{id}` returns the messages |
+| Continuing a stored chat | With history on, a `conversation` event with the id comes just before `answer`, once the turn is stored; `GET /api/chat/conversations/{id}` returns the messages |
 
 - **Models** (official documentation, 1 January 2027): OpenAI `gpt-6-luna` (low cost), `gpt-6.2-sol` (stronger)
   and `text-embedding-3-small` (1536 values); Gemini `gemini-3.5-flash-lite`, `gemini-3.8-flash` and

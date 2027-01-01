@@ -5,7 +5,9 @@ import logging
 import uuid
 from collections.abc import AsyncGenerator, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -258,7 +260,6 @@ async def _answer(
 
     if settings.chat_history:
         conversation_id = conversation_id or uuid.uuid4()
-        yield _event("conversation", conversation_id=str(conversation_id))
     yield _event("progress", stage="checking")
 
     guard = inspect_user_input(user_query)
@@ -299,7 +300,8 @@ async def _answer(
     provider = gateway.provider_name(settings)
     model = gateway.resolve_deployment("synthesis", name, user_query, provider=provider)
     run = _Run(auth, db, gateway, playbook, policy, language, model)
-    messages = build_isolated_messages(playbook, user_query, auth, turns, language)
+    today = datetime.now(ZoneInfo(settings.timezone or "UTC")).date()
+    messages = build_isolated_messages(playbook, user_query, auth, turns, language, today)
     draft = ""
     async for item in _agent_loop(run, messages, user_query):
         if isinstance(item, _AnswerText):
@@ -344,6 +346,9 @@ async def _answer(
         await conversations.store_turn(db, auth, conversation_id, language, question, answer)
     await db.commit()
 
+    if settings.chat_history:
+        # Only now does the conversation exist. A blocked first question must not leave an id that cannot be used.
+        yield _event("conversation", conversation_id=str(conversation_id))
     yield _event("answer", content=answer)
     if settings.citations and run.chunks:
         cited: dict[tuple[str, int], dict[str, Any]] = {}

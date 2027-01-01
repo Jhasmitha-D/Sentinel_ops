@@ -141,8 +141,9 @@ SpendState = Literal["ok", "low_cost", "blocked"]
 
 
 class DailySpend(ResponseModel):
-    department_id: uuid.UUID
-    department_name: str
+    # Empty for people without a primary department, such as the first Admin
+    department_id: uuid.UUID | None
+    department_name: str | None
     user_email: str | None
     used_usd: float
     limit_usd: float

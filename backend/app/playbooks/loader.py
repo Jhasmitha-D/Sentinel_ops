@@ -3,10 +3,12 @@
 import html
 import json
 from collections.abc import Iterable, Sequence
+from datetime import date
 
 import regex
 
 from app.core.security import AuthContext
+from app.db.models import utcnow
 from app.guardrails.patterns import fold
 from app.playbooks import finops_ops, general_policy, hr_policy, it_policy, security_incident
 from app.playbooks.base import Playbook
@@ -32,14 +34,19 @@ def select_playbook_name(query: str, auth: AuthContext, categories: Iterable[tup
 
     The choice may be a playbook the role cannot use; load_playbook refuses it.
     """
-    text = fold(query).lower()
+    original = fold(query)
+    text = original.lower()
     matches = [name for name, pattern in _INTENTS if pattern.search(text)]
     for name in ("finops_ops", "security_incident"):
         if name in matches:
             return name
     for category, playbook in categories:
-        words = regex.escape(fold(category).lower().strip())
-        if words and playbook in PLAYBOOKS and regex.search(rf"(?<!\w){words}(?!\w)", text):
+        name = fold(category).strip()
+        # A short name in capitals, such as IT, is also an ordinary word, so its capitals must match.
+        exact = len(name) <= 3 and name.isascii() and name.isupper()
+        words = regex.escape(name if exact else name.lower())
+        where = original if exact else text
+        if words and playbook in PLAYBOOKS and regex.search(rf"(?<!\w){words}(?!\w)", where):
             return playbook
     return matches[0] if matches else "general_policy"
 
@@ -69,7 +76,9 @@ def build_isolated_messages(
     auth: AuthContext,
     history: Sequence[dict[str, str]] | None = None,
     language: str | None = None,
+    today: date | None = None,
 ) -> list[dict]:
+    """today is the date in the organisation's time zone, for questions such as "last month"."""
     language = _LANGUAGE_NAMES.get(language or auth.language, "English")
     rules = "\n".join(f"- {line}" for line in (*playbook.instructions, *playbook.refusal_rules))
     system = (
@@ -81,6 +90,7 @@ def build_isolated_messages(
         "- Use only the tools offered. If a tool returns an error, say what could not be done.\n"
         f"- Reply in {language}. Keep document titles as they are written.\n"
         "- Be concise and use plain text.\n"
+        f"- Today's date is {today or utcnow().date():%Y-%m-%d}. Work out periods such as last month from it.\n"
         f"\nPlaybook: {playbook.name}\nPurpose: {playbook.purpose}\nRules:\n{rules}"
     )
     parts = []
