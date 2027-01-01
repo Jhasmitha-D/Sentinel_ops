@@ -31,6 +31,7 @@ from app.services.identity import emails_of_users
 from app.services.membership import GrantSet
 from app.services.organisation import TenantSettings
 from app.services.platform_auth import PlatformAuth, log_platform_event
+from app.services.spend import get_spend_summary
 from app.worker.queue import enqueue_job
 
 MAX_ACCESS = timedelta(days=30)
@@ -194,8 +195,6 @@ async def set_cap(auth: PlatformAuth, monthly_usd: Decimal) -> None:
 
 
 async def usage() -> dict[str, Any]:
-    from app.services.spend import get_spend_summary
-
     async with identity_session() as db:
         return await get_spend_summary(db, None)
 

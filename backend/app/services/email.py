@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.security import hash_token, new_token
 from app.db.models import Account, Department, Invite, ResetToken, SecurityIncident, Tenant, User, utcnow
+from app.guardrails.output_guard import sanitize_model_output
 from app.services.audit_proof import record_security_event
 from app.services.organisation import load_output_policy, load_tenant_settings
 from app.worker.errors import PermanentFailure
@@ -132,8 +133,6 @@ async def _send_export_ready(db: AsyncSession, payload: dict[str, Any]) -> None:
 
 
 async def _send_incident(db: AsyncSession, payload: dict[str, Any]) -> None:
-    from app.guardrails.output_guard import sanitize_model_output
-
     incident = await db.get(SecurityIncident, uuid.UUID(payload["incident_id"]), with_for_update=True)
     if incident is None or incident.status == "draft" or incident.email_status == "sent":
         return

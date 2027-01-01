@@ -37,6 +37,7 @@ from app.db.models import (
     utcnow,
 )
 from app.db.session import system_session
+from app.services import storage
 from app.services.audit_proof import record_security_event
 from app.services.errors import NotFound
 from app.services.identity import emails_of_users
@@ -79,8 +80,6 @@ def _rows(items: list[Base]) -> list[dict[str, Any]]:
 
 async def build_export(db: AsyncSession, tenant_id: uuid.UUID, decided_at: str) -> None:
     """db is an identity session. Organisation data is read through its own session."""
-    from app.services import storage
-
     tenant = await _current_decision(db, tenant_id, decided_at)
     if tenant is None or tenant.export_key:
         return
@@ -145,8 +144,6 @@ async def build_export(db: AsyncSession, tenant_id: uuid.UUID, decided_at: str) 
 
 
 async def read_export(auth: AuthContext) -> bytes:
-    from app.services import storage
-
     async with system_session(auth.tenant_id) as db:
         tenant = await db.get(Tenant, auth.tenant_id)
         if tenant is None or not tenant.export_key:
@@ -169,8 +166,6 @@ async def read_export(auth: AuthContext) -> bytes:
 
 async def delete_organisation(db: AsyncSession, tenant_id: uuid.UUID, decided_at: str) -> None:
     """Remove files, rows and memberships. Safe to repeat after a failure half-way."""
-    from app.services import storage
-
     tenant = await _current_decision(db, tenant_id, decided_at)
     if tenant is None:
         return
