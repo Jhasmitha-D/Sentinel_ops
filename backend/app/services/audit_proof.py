@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.db.models import AuditChainHead, AuditCheckpoint, SecurityAuditLog, User, UserDepartment, utcnow
+from app.guardrails.output_guard import sanitize_model_output
 
 GENESIS_HASH = "0" * 64
 FORBIDDEN_DETAIL_WORDS = ("password", "token", "secret", "code", "cookie", "authorization", "api_key")
@@ -71,8 +72,6 @@ def _is_uuid(value: str) -> bool:
 
 def _clean_details(value: Any, tenant_id: uuid.UUID) -> Any:
     """Remove secrets and personal data. Plain identifiers stay, because Admins need them to trace events."""
-    from app.guardrails.output_guard import sanitize_model_output
-
     if isinstance(value, dict):
         return {
             str(k): _clean_details(v, tenant_id)
