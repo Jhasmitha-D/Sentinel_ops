@@ -334,3 +334,9 @@ async def load_output_policy(db: AsyncSession, tenant_id: uuid.UUID) -> Any:
         redaction_types=frozenset(settings.redaction),
         approved_contacts=frozenset(contact.value for contact in contacts),
     )
+
+
+async def spend(db: AsyncSession, auth: AuthContext) -> Any:
+    from app.services.spend import get_spend_summary
+
+    return await get_spend_summary(db, auth.tenant_id)

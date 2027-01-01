@@ -131,7 +131,7 @@ IDENTITY_GRANTS: dict[str, str] = {
     "rate_events": "SELECT, INSERT, DELETE",
     "usage_ledger": "SELECT, UPDATE",
     "security_audit_logs": "INSERT",
-    "audit_chain_heads": "SELECT, INSERT, UPDATE",
+    "audit_chain_heads": "SELECT, INSERT, UPDATE, DELETE",
 }
 
 
@@ -197,11 +197,12 @@ def upgrade() -> None:
     run("CREATE POLICY tenant_select ON platform_settings FOR SELECT TO sentinel_tenant USING (true)")
     run("GRANT SELECT ON platform_settings TO sentinel_tenant")
 
-    # Row security hides other organisations, but the platform cap needs the total of all of them.
+    # Row security hides other organisations, but the platform cap needs the OpenAI total of all of them.
     run(
         "CREATE FUNCTION platform_spend_since(since timestamptz) RETURNS numeric LANGUAGE sql STABLE"
         " SECURITY DEFINER SET search_path = public, pg_temp AS"
-        " $$ SELECT coalesce(sum(cost), 0) FROM usage_ledger WHERE created_at >= since $$"
+        " $$ SELECT coalesce(sum(cost), 0) FROM usage_ledger"
+        " WHERE created_at >= since AND provider = 'openai' $$"
     )
     run(f"GRANT sentinel_identity TO {quote(owner)} WITH INHERIT FALSE, SET TRUE")
     run("GRANT CREATE ON SCHEMA public TO sentinel_identity")

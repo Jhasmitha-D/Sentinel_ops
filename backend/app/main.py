@@ -10,9 +10,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api.routes import chat, documents, health
+from app.api.routes import audit, auth, chat, documents, health, incidents, organisation, platform
 from app.api.security_middleware import SecurityMiddleware
 from app.core.config import get_settings
+from app.core.logging_config import configure_logging
 from app.core.security import CSRF_HEADER
 from app.db.session import get_engine
 from app.services.errors import ServiceError
@@ -36,6 +37,7 @@ async def check_database_account() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    configure_logging()
     await check_database_account()
     yield
     await get_engine().dispose()
@@ -71,7 +73,7 @@ def create_app() -> FastAPI:
             problems.append(f"{where}: {message}" if where else message)
         return JSONResponse({"detail": "; ".join(problems) or "Invalid request."}, 400)
 
-    for module in (health, documents, chat):
+    for module in (health, auth, documents, chat, incidents, audit, organisation, platform):
         app.include_router(module.router)
     return app
 
