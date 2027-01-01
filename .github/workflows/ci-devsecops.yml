@@ -1,0 +1,98 @@
+name: SentinelOps DevSecOps CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  structure-and-secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Files must be in the standard folders (design section 3)
+        run: |
+          allowed='^(README\.md|DECISIONS\.md|\.gitignore'
+          allowed+='|\.github/workflows/[^/]+\.yml'
+          allowed+='|infra/(local/)?[^/]+'
+          allowed+='|backend/(pyproject\.toml|alembic\.ini|Dockerfile|\.dockerignore|\.env\.example)'
+          allowed+='|backend/app/(__init__|main)\.py'
+          allowed+='|backend/app/(core|core/providers|db|guardrails|guardrails/patterns|playbooks|toolbox|services|worker|api|api/routes|api/schemas)/[a-z0-9_]+\.py'
+          allowed+='|backend/migrations/.+|backend/scripts/[a-z0-9_]+\.py|backend/tests/.+'
+          allowed+='|frontend/(Dockerfile|\.dockerignore|package(-lock)?\.json|tsconfig\.json|[a-z]+\.config\.(ts|mjs))'
+          allowed+='|frontend/src/app/([a-z0-9-]+/)*(page|layout)\.tsx|frontend/src/app/(globals\.css|icon\.svg)'
+          allowed+='|frontend/src/components/[A-Z][A-Za-z]+\.tsx'
+          allowed+='|frontend/src/(lib|types)/[A-Za-z0-9]+\.tsx?|frontend/src/locales/[a-z]{2}\.json'
+          allowed+='|frontend/tests/.+)$'
+          if git ls-files | grep -vE "$allowed"; then
+            echo "::error::The files above are outside the standard folders in design section 3."
+            exit 1
+          fi
+      - name: Secret scan
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --no-banner
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    env:
+      TEST_DATABASE_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      TEST_BLOB_CONNECTION_STRING: UseDevelopmentStorage=true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Text recognition for the document tests
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-hin tesseract-ocr-tam
+      - name: Blob Storage emulator for the storage tests
+        run: docker run --detach --publish 10000:10000 mcr.microsoft.com/azure-storage/azurite azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
+      - name: Install dependencies
+        run: pip install -e ".[dev]" pip-audit
+      - name: Lint with Ruff
+        run: ruff check app tests
+      - name: Security, RBAC and feature tests
+        run: pytest -v
+      - name: Dependency scan
+        run: pip-audit --skip-editable
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx next typegen && npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Dependency scan
+        run: npm audit --omit=dev --audit-level=high
+      - run: npx playwright install --with-deps chromium
+      - name: End-to-end tests with the mock API
+        run: npm run e2e
