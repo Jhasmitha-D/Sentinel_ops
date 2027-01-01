@@ -13,6 +13,7 @@ x-backend: &backend
     DATABASE_URL: postgresql+asyncpg://sentinel_app:local-app-password@database:5432/sentinelops
     SMTP_HOST: mail
     SMTP_PORT: "1025"
+    SMTP_FROM: SentinelOps AI <no-reply@example.com>
     ALLOWED_ORIGINS: http://localhost:3000
     LOCAL_STORAGE_PATH: /srv/.local_storage
     FILE_STORAGE: ${FILE_STORAGE:-local}
