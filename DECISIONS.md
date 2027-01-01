@@ -92,3 +92,9 @@ records its defaults, the additions it needed, and the choices made where it lef
 - **Similarity thresholds** are settings per provider. The defaults are estimates and need checking against real
   documents.
 - **AI_PROVIDER_FAKE** gives fixed offline answers for end-to-end and load tests. Production refuses to start with it.
+
+## Accepted security findings
+
+- **CVE-2026-137940 in Pillow 13.0.0**, accepted by Dev on 1 January 2027. No fixed version exists. It can crash
+  programs that use Pillow's `ImageMath`, which neither the app nor its PDF and OCR libraries use. When a fixed
+  Pillow is released, upgrade and remove the exception from the CI dependency scan.

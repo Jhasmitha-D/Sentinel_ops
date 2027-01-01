@@ -81,7 +81,8 @@ jobs:
       - name: Security, RBAC and feature tests
         run: pytest -v
       - name: Dependency scan
-        run: pip-audit --skip-editable
+        # One accepted finding, see DECISIONS.md. Remove it when Pillow releases a fix.
+        run: pip-audit --skip-editable --ignore-vuln CVE-2026-137940
 
   frontend:
     runs-on: ubuntu-latest
