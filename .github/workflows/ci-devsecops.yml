@@ -37,7 +37,15 @@ jobs:
             exit 1
           fi
       - name: Secret scan
-        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --no-banner
+        env:
+          # Only values that say they are for tests or for one computer, and the emulator's public key.
+          GITLEAKS_CONFIG_TOML: |
+            [extend]
+            useDefault = true
+            [[allowlists]]
+            regexTarget = "secret"
+            regexes = ["^test-", "^dGVzdC1", "^local-only-", "^bG9jYWwtb25seS", "^sk-1234567890abcdefghijkl$", "^Eby8vdM02xNOcqFl"]
+        run: docker run --rm --env GITLEAKS_CONFIG_TOML -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --no-banner
 
   backend:
     runs-on: ubuntu-latest
@@ -67,7 +75,7 @@ jobs:
       - name: Blob Storage emulator for the storage tests
         run: docker run --detach --publish 10000:10000 mcr.microsoft.com/azure-storage/azurite azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
       - name: Install dependencies
-        run: pip install -e ".[dev]" pip-audit
+        run: pip install --upgrade pip setuptools && pip install -e ".[dev]" pip-audit
       - name: Lint with Ruff
         run: ruff check app tests
       - name: Security, RBAC and feature tests
