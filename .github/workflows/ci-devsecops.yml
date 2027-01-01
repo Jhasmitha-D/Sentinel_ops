@@ -104,3 +104,31 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: End-to-end tests with the mock API
         run: npm run e2e
+
+  application:
+    # The real backend, worker, database and frontend together, with the fake AI provider.
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Start the application
+        run: docker compose -f infra/local/docker-compose.yml up --build --detach --wait --wait-timeout 300 backend worker frontend mail
+      - name: Whole-application tests
+        working-directory: backend
+        run: pip install -e ".[dev]" && pytest -v tests/acceptance
+        env:
+          ACCEPTANCE_API_URL: http://localhost:8000
+      - name: End-to-end tests with the real API
+        working-directory: frontend
+        run: npm ci && npx playwright install --with-deps chromium && npm run e2e
+        env:
+          E2E_BASE_URL: http://localhost:3000
+      - name: Logs
+        if: failure()
+        run: docker compose -f infra/local/docker-compose.yml logs --tail 200
