@@ -62,3 +62,33 @@ records its defaults, the additions it needed, and the choices made where it lef
 - **Who can read access-request content.** Access lasts at most 30 days, and the Admin can end it early.
 - **Client addresses.** Login limits count per address, so the hosted API must trust the ingress proxy
   header (`FORWARDED_ALLOW_IPS` for Uvicorn). Set this at deployment.
+
+## AI and documents
+
+| Need | Added |
+| --- | --- |
+| Opening an old version's file | `GET /api/documents/{id}/versions/{version}/file`, organisation-wide Admin only; every opening is logged |
+| Confirming a removal | `DELETE` on a document takes `?confirm=true` |
+| Continuing a stored chat | With history on, the first stream event is `conversation` with its id; `GET /api/chat/conversations/{id}` returns the messages |
+
+- **Models** (official documentation, 1 January 2027): OpenAI `gpt-6-luna` (low cost), `gpt-6.2-sol` (stronger)
+  and `text-embedding-3-small` (1536 values); Gemini `gemini-3.5-flash-lite`, `gemini-3.8-flash` and
+  `gemini-embedding-2` (768 values). Names are settings. An OpenAI model without a price stops the start.
+- **OpenAI chat** uses the Responses API with `store: false`, because current models support tools with
+  reasoning only there.
+- **Reservations.** One platform-wide lock covers each reservation, because the platform cap is shared. The
+  reserved amount counts one token per byte, which no tokenizer exceeds. A call that timed out is charged its
+  reservation, because the provider may bill it.
+- **Azure OCR** costs are recorded but do not count toward the OpenAI caps.
+- **Old index after a provider change.** Free to Paid: the old Gemini index answers until the new one is
+  ready, and all personal data is removed from those questions. Paid to Free: the old OpenAI index is not
+  searched, because that would be a paid call, so search finds nothing until the new index is ready.
+- **New versions** replace the current one only when they are ready. Old versions keep their file and lose
+  their search chunks.
+- **Policy answers need a source.** If the search finds nothing, the server sends its own "no relevant
+  document" message and drops the model's text.
+- **HR and IT playbooks** search only documents whose category is mapped to that playbook.
+- **Infected uploads** are deleted from storage. The row stays, so the Admin sees the reason.
+- **Similarity thresholds** are settings per provider. The defaults are estimates and need checking against real
+  documents.
+- **AI_PROVIDER_FAKE** gives fixed offline answers for end-to-end and load tests. Production refuses to start with it.

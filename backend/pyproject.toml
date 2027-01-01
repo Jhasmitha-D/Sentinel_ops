@@ -26,6 +26,13 @@ dependencies = [
   # Documents and AI (Thread 2)
   "pypdf==7.4.2",
   "python-docx==1.2.0",
+  "pypdfium2==5.16.1",
+  "pytesseract==0.3.13",
+  "pillow==13.0.0",
+  "regex==2026.12.32",
+  "aiohttp==3.14.5",
+  "azure-storage-blob==12.31.1",
+  "azure-identity==1.27.1",
 ]
 
 [project.optional-dependencies]
