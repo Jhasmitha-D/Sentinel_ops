@@ -1,5 +1,6 @@
 """Document list, upload, versions, archive and permanent delete."""
 
+import asyncio
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
@@ -67,7 +68,9 @@ async def _read_upload(db: AsyncSession, auth: AuthContext, file: UploadFile) ->
             status.HTTP_409_CONFLICT,
             "Choose the AI mode, time zone and security email before uploading documents.",
         )
-    return check_upload(await read_limited(file), file.filename or "", file.content_type or "")
+    data = await read_limited(file)
+    # Parsing takes time, so it runs in a thread and other requests continue.
+    return await asyncio.to_thread(check_upload, data, file.filename or "", file.content_type or "")
 
 
 @router.get("")
@@ -316,7 +319,5 @@ async def delete_document(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "Confirm that you want to delete the document permanently."
         )
-    keys = await ingestion.delete_group(db, auth, document)
+    await ingestion.delete_group(db, auth, document)
     await db.commit()
-    for key in keys:
-        await storage.delete(key)

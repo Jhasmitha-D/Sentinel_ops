@@ -276,3 +276,42 @@ async def test_a_document_waits_at_a_spending_cap(ai, org, admin, client_for):
     await org.set(monthly_cap_usd=100)
     assert await retry_jobs(org.id) == []
     assert (await client.get("/api/documents")).json()[0]["status"] == "ready"
+
+
+async def test_archiving_wins_over_running_work(ai, org, admin, client_for, monkeypatch):
+    from app.services import ingestion
+
+    client = client_for(admin)
+    document_id = (await upload(client, org)).json()["id"]
+    extract = ingestion.extract_text
+
+    async def archive_meanwhile(*args):
+        assert (await client.delete(f"/api/documents/{document_id}?confirm=true")).status_code == 204
+        return await extract(*args)
+
+    monkeypatch.setattr(ingestion, "extract_text", archive_meanwhile)
+    await spent(org, "5")
+    assert await run_jobs(org.id) == []
+    assert (await document(org, document_id)).status == "archived"
+    assert await chunks(org) == []
+
+
+async def test_a_provider_switch_during_processing_never_mislabels_vectors(
+    ai, org, admin, client_for, monkeypatch
+):
+    from app.core.providers.base import ProviderError
+    from app.services import ingestion
+
+    await upload(client_for(admin), org)
+    extract = ingestion.extract_text
+
+    async def switch_meanwhile(*args):
+        await org.set(ai_mode="free")
+        return await extract(*args)
+
+    monkeypatch.setattr(ingestion, "extract_text", switch_meanwhile)
+    with pytest.raises(ProviderError):
+        await run_jobs(org.id)
+    assert await chunks(org) == []
+    await retry_jobs(org.id)
+    assert {c.embedding_provider for c in await chunks(org)} == {"gemini"}

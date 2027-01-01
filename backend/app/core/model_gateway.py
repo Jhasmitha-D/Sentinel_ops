@@ -252,11 +252,18 @@ class ModelGateway:
         user_id: uuid.UUID | None = None,
         provider: str | None = None,
         redact_all: bool = False,
+        expected_provider: str | None = None,
     ) -> list[list[float]]:
-        """Embed texts in batches. provider may name only a provider the caller has shown to be allowed."""
+        """Embed texts in batches. provider may name only a provider the caller has shown to be allowed.
+
+        With expected_provider the call fails if the organisation has switched, so that vectors are never
+        stored under the wrong provider.
+        """
         if purpose not in PURPOSES:
             raise ValueError(f"Unknown purpose: {purpose}")
         tenant, current, policy = await self._context(tenant_id)
+        if expected_provider and expected_provider != current:
+            raise ProviderError("The organisation changed its AI provider")
         name = provider or current
         if redact_all:
             policy = OutputPolicy()

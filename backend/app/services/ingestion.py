@@ -115,8 +115,8 @@ async def _reject_infected(db: AsyncSession, document: PolicyDocument) -> None:
         details={"document_id": str(document.id), "sha256": document.file_sha256},
         department_ids=_departments(document),
     )
-    await db.commit()
     await storage.delete(document.storage_path)
+    await db.commit()
 
 
 def _chunks(
@@ -137,6 +137,16 @@ def _chunks(
             is_current=current,
             **{column: vector},
         )
+
+
+async def _still_processing(db: AsyncSession, document_id: uuid.UUID) -> PolicyDocument | None:
+    """Lock the document again. None when it was archived or deleted while it was being processed."""
+    return await db.scalar(
+        select(PolicyDocument)
+        .where(PolicyDocument.id == document_id, PolicyDocument.status == "processing")
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
 
 
 async def process_document(
@@ -188,24 +198,20 @@ async def process_document(
         text = await extract_text(data, kind, read_page)
         rows = list(enumerate(chunk_text(text)))
         vectors = await gateway.embed_texts(
-            [c for _, c in rows], tenant_id, "ingestion", department, uploader
+            [c for _, c in rows], tenant_id, "ingestion", department, uploader, expected_provider=provider
         )
     except ExtractionError as exc:
-        await db.refresh(document)
-        await _fail(db, document, str(exc))
+        if document := await _still_processing(db, document_id):
+            await _fail(db, document, str(exc))
         return
     except (SpendLimitError, ProviderQuotaError, AINotReadyError) as exc:
-        await db.refresh(document)
-        await _wait(db, document, "queued", f"Waiting: {exc}", LIMIT_SECONDS)
+        if document := await _still_processing(db, document_id):
+            await _wait(db, document, "queued", f"Waiting: {exc}", LIMIT_SECONDS)
+        return
 
-    document = await db.scalar(
-        select(PolicyDocument)
-        .where(PolicyDocument.id == document_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if document is None or document.status != "processing":
-        return  # archived or deleted while it was being processed
+    document = await _still_processing(db, document_id)
+    if document is None:
+        return
     await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))
     db.add_all(_chunks(document, rows, vectors, provider, model, current=True))
     document.status = "ready"
@@ -303,7 +309,9 @@ async def reindex_tenant(db: AsyncSession, tenant_id: uuid.UUID, gateway: ModelG
         rows = [(row.chunk_index, row.content) for row in (await db.execute(query)).all()]
         await db.commit()
         try:
-            vectors = await gateway.embed_texts([content for _, content in rows], tenant_id, "reindex")
+            vectors = await gateway.embed_texts(
+                [content for _, content in rows], tenant_id, "reindex", expected_provider=provider
+            )
         except (SpendLimitError, ProviderQuotaError, AINotReadyError) as exc:
             await _reindex_state(db, tenant_id, "paused", f"{exc} The previous search index stays in use.")
             raise RetryLater(LIMIT_SECONDS, str(exc)) from exc
@@ -364,8 +372,8 @@ async def archive_group(db: AsyncSession, auth: AuthContext, document: PolicyDoc
     await _log_removal(db, auth, document, "DOCUMENT_ARCHIVED", "LOW")
 
 
-async def delete_group(db: AsyncSession, auth: AuthContext, document: PolicyDocument) -> list[str]:
-    """Delete every version. Returns the storage keys, which the caller deletes after committing."""
+async def delete_group(db: AsyncSession, auth: AuthContext, document: PolicyDocument) -> None:
+    """Delete every version and its file. If a file cannot be deleted, the rows stay and the Admin can retry."""
     group = (
         PolicyDocument.tenant_id == auth.tenant_id,
         PolicyDocument.document_group_id == document.document_group_id,
@@ -374,7 +382,8 @@ async def delete_group(db: AsyncSession, auth: AuthContext, document: PolicyDocu
     await _log_removal(db, auth, document, "DOCUMENT_DELETED", "MEDIUM")
     await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id.in_([row.id for row in rows])))
     await db.execute(delete(PolicyDocument).where(*group))
-    return [row.storage_path for row in rows]
+    for row in rows:
+        await storage.delete(row.storage_path)
 
 
 async def _log_removal(
