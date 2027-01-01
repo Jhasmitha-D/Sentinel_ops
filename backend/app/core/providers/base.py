@@ -60,8 +60,8 @@ class HttpProvider:
     """Shared HTTP behaviour: timeouts, limited retries and errors without request content."""
 
     name = "http"
-    max_attempts = 3
-    retry_delay = 0.5
+    max_attempts = 4
+    retry_delay = 1.0
 
     def __init__(
         self,

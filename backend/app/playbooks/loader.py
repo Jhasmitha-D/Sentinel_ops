@@ -22,6 +22,21 @@ _INTENTS = [
     for name, playbook in PLAYBOOKS.items()
     if playbook.intent_words
 ]
+# What employees may spend or claim is in the policies, not in the cloud spending data.
+_EXPENSE_POLICY = regex.compile(
+    fold(
+        r"\bhotels?\b|\btravel|\bflights?\b|\btaxis?\b|\bcabs?\b|\bmeals?\b|\bdinners?\b|\blunch|reimburs|per diem"
+        r"|allowances?\b|expense (?:claims?|reports?|polic)|होटल|यात्रा|उड़ान|टैक्सी|भोजन|प्रतिपूर्ति|भत्ता"
+        r"|ஹோட்டல்|விடுதி|பயண|விமான|டாக்ஸி|உணவு|படித்தொகை"
+    ),
+    regex.IGNORECASE,
+)
+_CLOUD = regex.compile(
+    fold(
+        r"\bcloud|\bazure\b|\baws\b|\bgcp\b|finops|\bstorage\b|\bservers?\b|\bvirtual machines?\b|क्लाउड|கிளவுட்|மேக"
+    ),
+    regex.IGNORECASE,
+)
 _LANGUAGE_NAMES = {"en": "English", "hi": "Hindi", "ta": "Tamil"}
 _SECTION_TAGS = regex.compile(
     r"<\s*(/?)\s*(system|playbook|conversation_history|user_query|retrieved_context)\b([^>]*)>",
@@ -37,6 +52,8 @@ def select_playbook_name(query: str, auth: AuthContext, categories: Iterable[tup
     original = fold(query)
     text = original.lower()
     matches = [name for name, pattern in _INTENTS if pattern.search(text)]
+    if "finops_ops" in matches and _EXPENSE_POLICY.search(text) and not _CLOUD.search(text):
+        matches.remove("finops_ops")
     for name in ("finops_ops", "security_incident"):
         if name in matches:
             return name
@@ -48,6 +65,10 @@ def select_playbook_name(query: str, auth: AuthContext, categories: Iterable[tup
         where = original if exact else text
         if words and playbook in PLAYBOOKS and regex.search(rf"(?<!\w){words}(?!\w)", where):
             return playbook
+    topics = [name for name in matches if name in ("hr_policy", "it_policy")]
+    if len(topics) > 1 or (topics and _EXPENSE_POLICY.search(text)):
+        # HR and IT search only their own documents, so a question over several topics needs the general search.
+        return "general_policy"
     return matches[0] if matches else "general_policy"
 
 

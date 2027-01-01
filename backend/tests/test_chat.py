@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import func, select
 
+from app.core.config import get_settings
 from app.core.model_gateway import ModelGateway
 from app.core.providers.base import ChatResult, ProviderError, ProviderQuotaError
 from app.db.models import (
@@ -26,6 +27,7 @@ from app.playbooks.loader import (
     select_playbook_name,
     wrap_tool_output,
 )
+from app.services.agent_runtime import _sources
 from app.services.texts import _TEXTS, message
 from app.toolbox.base import ToolInputError
 from app.toolbox.registry import execute_authorized_tool, get_authorized_tool_schemas
@@ -73,6 +75,11 @@ async def leave_policy(ai, org, client_for):
         ("What did storage cost last month?", "finops_ops"),
         ("I think I clicked a phishing link", "security_incident"),
         ("Where can I park my bicycle?", "general_policy"),
+        ("What can I spend on a hotel in Mumbai?", "general_policy"),
+        ("यात्रा पर कितना खर्च कर सकते हैं?", "general_policy"),
+        ("ஹோட்டல் செலவு வரம்பு என்ன?", "general_policy"),
+        ("Summarise the leave rules and the travel rules", "general_policy"),
+        ("What did the travel app's cloud servers cost?", "finops_ops"),
         ("नए कर्मचारियों के लिए छुट्टी कितनी है?", "hr_policy"),
         ("पिछले महीने का खर्च कितना था?", "finops_ops"),
         ("மகப்பேறு விடுப்பு எவ்வளவு?", "hr_policy"),
@@ -232,6 +239,43 @@ async def test_nothing_relevant_is_said_and_the_models_own_text_is_dropped(org, 
         ai["openai"].script = [says("You get 99 days.")]
         found = await ask(client_for(viewer), LEAVE, language=language)
         assert only(found, "answer")["content"] == message("nothing_found", language)
+
+
+async def test_not_found_is_said_without_sources(org, viewer, leave_policy, client_for, ai):
+    await org.set(languages=["en", "hi", "ta"])
+    for language in ("en", "hi", "ta"):
+        ai["openai"].script = [call("search_policy_docs", query=LEAVE), says("NOT_FOUND.")]
+        found = await ask(client_for(viewer), LEAVE, language=language)
+        assert only(found, "answer")["content"] == message("nothing_found", language)
+        assert "citations" not in {e["type"] for e in found}
+
+
+def test_sources_are_the_documents_the_answer_names():
+    chunks = {"1": {"title": "Leave policy"}, "2": {"title": "Travel policy"}, "3": {"title": "IT"}}
+    assert list(_sources("The leave policy gives 24 days. Submit it online.", chunks)) == ["1"]
+    assert list(_sources("24 days.", chunks)) == ["1", "2", "3"]
+
+
+@pytest.mark.parametrize("failure", [ProviderError("busy"), ProviderQuotaError("x"), "slow"])
+async def test_the_lighter_model_answers_when_the_stronger_one_fails(
+    org, viewer, client_for, ai, failure, monkeypatch
+):
+    provider = ai["openai"]
+    original, models = provider.chat, []
+
+    async def chat(model, *args):
+        models.append(model)
+        if model == "gpt-6.2-sol":
+            if failure == "slow":
+                await asyncio.sleep(5)
+            raise failure
+        return await original(model, *args)
+
+    monkeypatch.setattr(provider, "chat", chat)
+    monkeypatch.setattr(get_settings(), "strong_model_timeout_seconds", 0.05)
+    found = await ask(client_for(viewer), "I got a phishing email, what now?")
+    assert only(found, "proof")["model"] == "gpt-6-luna"
+    assert models.count("gpt-6.2-sol") == 1 and len(models) >= 3
 
 
 async def test_no_text_before_the_output_checks(org, viewer, leave_policy, client_for, ai):
@@ -455,7 +499,10 @@ async def test_a_question_without_an_answer_starts_no_conversation(org, viewer, 
     """Otherwise the browser would continue a conversation that was never stored, and get 404."""
     await org.set(chat_history=True)
     client = client_for(viewer)
-    for question in (ATTACKS["en"][0], "How much did we spend on storage?"):  # blocked, then refused for a Viewer
+    for question in (
+        ATTACKS["en"][0],
+        "How much did we spend on storage?",
+    ):  # blocked, then refused for a Viewer
         assert "conversation" not in {e["type"] for e in await ask(client, question)}
     assert await stored(org) == 0
     only(await ask(client, LEAVE), "conversation")

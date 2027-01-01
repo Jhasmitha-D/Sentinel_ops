@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import uuid
 from collections.abc import AsyncGenerator, Sequence
 from dataclasses import dataclass, field
@@ -21,6 +22,8 @@ from app.db.session import tenant_session
 from app.guardrails.artifact_scanner import sanitize_retrieved_chunk
 from app.guardrails.input_guard import MAX_HISTORY_CHARS, inspect_user_input
 from app.guardrails.output_guard import OutputPolicy, sanitize_model_output
+from app.guardrails.patterns import fold
+from app.playbooks.base import NOT_FOUND
 from app.playbooks.loader import (
     Playbook,
     build_isolated_messages,
@@ -41,6 +44,20 @@ logger = logging.getLogger(__name__)
 
 MAX_ROUNDS = 3
 MAX_CALLS_PER_ROUND = 4
+
+
+def _sources(answer: str, chunks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The passages to show as sources: those of the documents the answer names, or all when it names none."""
+    text = fold(answer)
+
+    def is_named(title: str) -> bool:
+        title = fold(title).strip()
+        # A short title in capitals, such as IT, is also an ordinary word, so its capitals must match.
+        flags = 0 if len(title) <= 3 and title.isupper() else re.IGNORECASE
+        return bool(title and re.search(rf"(?<!\w){re.escape(title)}(?!\w)", text, flags))
+
+    named = {chunk_id: match for chunk_id, match in chunks.items() if is_named(match["title"])}
+    return named or chunks
 
 
 def _event(type_: str, **values: Any) -> str:
@@ -310,11 +327,14 @@ async def _answer(
             yield item
 
     yield _event("progress", stage="reviewing")
-    if playbook.requires_tool and not run.chunks and not run.other_results:
+    not_found = draft.strip(" .\n\"'`") == NOT_FOUND
+    if not_found or (playbook.requires_tool and not run.chunks and not run.other_results):
         # Nothing supports an answer, so the model's own text is not used.
         draft = message("nothing_found", language)
     elif run.draft_made:
         draft = f"{draft}\n\n{message('confirm', language)}".strip()
+    # An answer to several questions may hold the marker for the part without a document.
+    draft = draft.replace(NOT_FOUND, message("nothing_found", language))
     answer, redacted = sanitize_model_output(
         draft.strip() or message("incomplete", language), auth.tenant_id, policy
     )
@@ -350,9 +370,9 @@ async def _answer(
         # Only now does the conversation exist. A blocked first question must not leave an id that cannot be used.
         yield _event("conversation", conversation_id=str(conversation_id))
     yield _event("answer", content=answer)
-    if settings.citations and run.chunks:
+    if settings.citations and run.chunks and not not_found:
         cited: dict[tuple[str, int], dict[str, Any]] = {}
-        for chunk_id, match in run.chunks.items():
+        for chunk_id, match in _sources(draft, run.chunks).items():
             title, _ = sanitize_model_output(match["title"], auth.tenant_id, policy)
             cited.setdefault(
                 (title, match["version"]), {"title": title, "version": match["version"], "chunk_id": chunk_id}

@@ -89,8 +89,15 @@ records its defaults, the additions it needed, and the choices made where it lef
   document" message and drops the model's text.
 - **HR and IT playbooks** search only documents whose category is mapped to that playbook.
 - **Infected uploads** are deleted from storage. The row stays, so the Admin sees the reason.
-- **Similarity thresholds** are settings per provider. The defaults are estimates and need checking against real
-  documents.
+- **Similarity thresholds** are settings per provider. The Gemini value (0.50) was checked with real embeddings on
+  demo documents: right passages scored 0.52 to 0.82 and unrelated ones up to 0.69, so no threshold separates them.
+  The model therefore judges the passages and replies NOT_FOUND when none answers, and the server then shows its own
+  message without sources. The OpenAI and LM Studio values are still estimates.
+- **Sources** list the documents the answer names. If it names none, every passage the model read is listed. The proof
+  always covers every passage.
+- **Busy models.** If the stronger model fails or takes over 25 seconds, the same provider's lighter model answers.
+  The provider itself never changes, and each attempt is reserved and recorded as spending. LM Studio is excluded.
+- **Travel and expense questions** ("what can I spend on a hotel?") go to the policy documents, not to cloud spending.
 - **AI_PROVIDER_FAKE** gives fixed offline answers for end-to-end and load tests. Production refuses to start with it.
 
 ## Accepted security findings
