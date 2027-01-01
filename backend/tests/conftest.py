@@ -29,6 +29,10 @@ os.environ.update(
     GEMINI_API_KEY="",
 )
 
+import importlib.util
+import sys
+import types
+
 import pytest
 import pytest_asyncio
 from alembic import command
@@ -42,6 +46,7 @@ from app.core.security import (
     ACCESS_COOKIE,
     CSRF_COOKIE,
     CSRF_HEADER,
+    PLATFORM_COOKIE,
     ROLE_PLAYBOOK_ALLOWLIST,
     ROLE_RANKS,
     ROLE_TOOLBOX_ALLOWLIST,
@@ -57,6 +62,7 @@ from app.db.models import (
     Base,
     Category,
     Department,
+    PlatformAdmin,
     PlatformSetting,
     Tenant,
     TenantSetting,
@@ -66,6 +72,71 @@ from app.db.models import (
 )
 from app.db.session import get_engine, identity_session, system_session, tenant_session
 from app.services.identity import SESSION_ABSOLUTE, SESSION_IDLE, load_auth_context
+
+
+def _stand_ins() -> None:
+    """Simple stand-ins for Thread 2's modules, used only while those are not merged."""
+    import re
+
+    def module(name: str, **members) -> None:
+        if importlib.util.find_spec(name) is None:
+            sys.modules[name] = types.ModuleType(name)
+            sys.modules[name].__dict__.update(members)
+
+    @dataclass(frozen=True)
+    class OutputPolicy:
+        redaction_types: frozenset
+        approved_contacts: frozenset
+
+    def sanitize_model_output(text, tenant_id, policy=None):
+        keep = policy.approved_contacts if policy else frozenset()
+        clean = re.sub(
+            r"[\w.+-]+@[\w-]+\.[\w.]+", lambda m: m[0] if m[0] in keep else "[REDACTED-EMAIL]", text
+        )
+        return clean, clean != text
+
+    files: dict[str, bytes] = {}
+
+    async def save(key, data):
+        files[key] = data
+
+    async def read(key):
+        if key not in files:
+            raise FileNotFoundError(key)
+        return files[key]
+
+    async def remove(key):
+        files.pop(key, None)
+
+    async def get_spend_summary(db, tenant_id=None):
+        if tenant_id is None:
+            return {"cap_usd": 25, "used_usd": 0, "organisations": []}
+        return {
+            "month_used_usd": 0,
+            "month_limit_usd": 5,
+            "state": "ok",
+            "reason": None,
+            "platform_cap_reached": False,
+            "daily": [],
+            "reindex": None,
+        }
+
+    if importlib.util.find_spec("app.guardrails") is None:
+        sys.modules["app.guardrails"] = types.ModuleType("app.guardrails")
+        sys.modules["app.guardrails"].__path__ = []
+    module(
+        "app.guardrails.output_guard", OutputPolicy=OutputPolicy, sanitize_model_output=sanitize_model_output
+    )
+    module("app.services.storage", save=save, read=read, delete=remove)
+    module("app.services.spend", get_spend_summary=get_spend_summary)
+    import app.services as services
+
+    for name in ("storage", "spend"):
+        if f"app.services.{name}" in sys.modules:
+            setattr(services, name, sys.modules[f"app.services.{name}"])
+
+
+_stand_ins()
 
 PASSWORD = "correct horse battery"
 PASSWORD_HASH = hash_password(PASSWORD)
@@ -280,6 +351,40 @@ async def make_org(database):
 @pytest_asyncio.fixture(loop_scope="session")
 async def org(make_org) -> Org:
     return await make_org()
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def outbox(database, monkeypatch) -> list[dict]:
+    """Emails are collected here and never sent."""
+    sent: list[dict] = []
+
+    async def collect(recipients, subject, body):
+        sent.append({"to": recipients, "subject": subject, "body": body})
+
+    monkeypatch.setattr("app.services.email.send", collect)
+    return sent
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def platform_client(database):
+    """A signed-in platform admin."""
+    now = utcnow()
+    token = new_token()
+    async with identity_session() as db:
+        admin = PlatformAdmin(email="platform@example.com", hashed_password=PASSWORD_HASH)
+        db.add(admin)
+        await db.flush()
+        db.add(
+            AuthSession(
+                platform_admin_id=admin.id,
+                token_hash=hash_token(token),
+                expires_at=now + SESSION_IDLE,
+                absolute_expires_at=now + SESSION_ABSOLUTE,
+            )
+        )
+        await db.commit()
+    async with make_client({PLATFORM_COOKIE: token}) as client:
+        yield client
 
 
 @pytest.fixture
