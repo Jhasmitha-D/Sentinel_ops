@@ -1,0 +1,104 @@
+# Local development only. Start from the repository root with:
+#   docker compose -f infra/local/docker-compose.yml up --build
+# Optional parts: add --profile scan (ClamAV) or --profile blob (Blob Storage emulator).
+name: sentinelops
+
+x-backend: &backend
+  build: ../../backend
+  env_file:
+    - path: ../../backend/.env
+      required: false
+  environment: &backend-env
+    APP_ENV: development
+    DATABASE_URL: postgresql+asyncpg://sentinel_app:local-app-password@database:5432/sentinelops
+    SMTP_HOST: mail
+    SMTP_PORT: "1025"
+    SMTP_FROM: SentinelOps AI <no-reply@example.com>
+    ALLOWED_ORIGINS: http://localhost:3000
+    LOCAL_STORAGE_PATH: /srv/.local_storage
+    FILE_STORAGE: ${FILE_STORAGE:-local}
+    # Used only when FILE_STORAGE is blob or both, with --profile blob. The key is the emulator's public one.
+    BLOB_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://blob:10000/devstoreaccount1; # gitleaks:allow
+    # Set CLAMAV_HOST=clamav:3310 with --profile scan.
+    CLAMAV_HOST: ${CLAMAV_HOST:-}
+    # Fixed answers without any AI provider. Set to false to use the keys in backend/.env or LM Studio.
+    AI_PROVIDER_FAKE: ${AI_PROVIDER_FAKE:-true}
+    # For this computer only. Hosted secrets come from Azure Key Vault.
+    JWT_SECRET: local-only-jwt-secret-do-not-use-when-hosted
+    AUDIT_HMAC_KEY: local-only-audit-key-do-not-use-when-hosted
+    ENCRYPTION_KEY: bG9jYWwtb25seS1lbmNyeXB0aW9uLWtleS0zMmJ5dGU=
+    PLATFORM_ADMIN_EMAIL: platform@example.com
+    PLATFORM_ADMIN_PASSWORD: local-platform-password
+  volumes:
+    - files:/srv/.local_storage
+  extra_hosts:
+    - host.docker.internal:host-gateway # LM Studio on the developer's computer
+
+services:
+  database:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sentinelops
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [database:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sentinelops"]
+      interval: 3s
+      retries: 20
+
+  # Creates the tables and the demo data, then stops.
+  setup:
+    <<: *backend
+    command: sh -c "alembic upgrade head && python scripts/seed.py"
+    environment:
+      <<: *backend-env
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://postgres:postgres@database:5432/sentinelops
+    depends_on:
+      database: { condition: service_healthy }
+
+  backend:
+    <<: *backend
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 5s
+      retries: 20
+
+  worker:
+    <<: *backend
+    command: python -m app.worker
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+  frontend:
+    build:
+      context: ../../frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      backend: { condition: service_healthy }
+
+  # Shows every email the application sends, at http://localhost:8025
+  mail:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
+
+  clamav:
+    image: clamav/clamav:stable
+    profiles: [scan]
+    volumes: [clamav:/var/lib/clamav]
+
+  blob:
+    image: mcr.microsoft.com/azure-storage/azurite
+    profiles: [blob]
+    command: azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
+    ports: ["127.0.0.1:10000:10000"]
+
+volumes:
+  database:
+  files:
+  clamav:
