@@ -97,12 +97,15 @@ def _stand_ins() -> None:
 
     files: dict[str, bytes] = {}
 
+    class FileNotStored(Exception):
+        pass
+
     async def save(key, data):
         files[key] = data
 
     async def read(key):
         if key not in files:
-            raise FileNotFoundError(key)
+            raise FileNotStored(key)
         return files[key]
 
     async def remove(key):
@@ -127,7 +130,7 @@ def _stand_ins() -> None:
     module(
         "app.guardrails.output_guard", OutputPolicy=OutputPolicy, sanitize_model_output=sanitize_model_output
     )
-    module("app.services.storage", save=save, read=read, delete=remove)
+    module("app.services.storage", FileNotStored=FileNotStored, save=save, read=read, delete=remove)
     module("app.services.spend", get_spend_summary=get_spend_summary)
     import app.services as services
 

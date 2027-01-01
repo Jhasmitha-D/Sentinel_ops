@@ -173,7 +173,7 @@ async def emails_of_users(db: AsyncSession, user_ids: Iterable[uuid.UUID | None]
     rows = await db.execute(
         select(User.id, Account.email).join(Account, Account.id == User.account_id).where(User.id.in_(ids))
     )
-    return dict(rows.tuples().all())
+    return {user_id: email for user_id, email in rows}
 
 
 async def profile(auth: AuthContext) -> dict[str, Any]:

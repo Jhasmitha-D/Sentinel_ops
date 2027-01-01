@@ -1,6 +1,5 @@
 """The data of an organisation that leaves: export, collection and deletion (design section 7)."""
 
-import inspect
 import io
 import json
 import uuid
@@ -66,13 +65,6 @@ NOTE = (
 )
 
 
-async def _storage(name: str, *args: Any) -> Any:
-    from app.services import storage
-
-    result = getattr(storage, name)(*args)
-    return await result if inspect.isawaitable(result) else result
-
-
 async def _current_decision(db: AsyncSession, tenant_id: uuid.UUID, decided_at: str) -> Tenant | None:
     """The organisation, if this job still belongs to the newest offboarding decision."""
     tenant = await db.get(Tenant, tenant_id, with_for_update=True)
@@ -87,6 +79,8 @@ def _rows(items: list[Base]) -> list[dict[str, Any]]:
 
 async def build_export(db: AsyncSession, tenant_id: uuid.UUID, decided_at: str) -> None:
     """db is an identity session. Organisation data is read through its own session."""
+    from app.services import storage
+
     tenant = await _current_decision(db, tenant_id, decided_at)
     if tenant is None or tenant.export_key:
         return
@@ -114,8 +108,8 @@ async def build_export(db: AsyncSession, tenant_id: uuid.UUID, decided_at: str) 
                     continue
                 safe_name = "".join(c if c.isalnum() or c in "._- " else "_" for c in document.filename)
                 try:
-                    content = await _storage("read", document.storage_path)
-                except FileNotFoundError:
+                    content = await storage.read(document.storage_path)
+                except storage.FileNotStored:
                     missing.append(str(document.id))
                     continue
                 archive.writestr(f"files/{document.id}-v{document.version}-{safe_name}", content)
@@ -123,7 +117,7 @@ async def build_export(db: AsyncSession, tenant_id: uuid.UUID, decided_at: str) 
             if missing:
                 archive.writestr("missing-files.json", json.dumps(missing))
     key = f"exports/{tenant_id}/export.zip"
-    await _storage("save", key, buffer.getvalue())
+    await storage.save(key, buffer.getvalue())
     tenant.export_key = key
     delete_on = utcnow() + COLLECTION_TIME
     await enqueue_job(
@@ -151,13 +145,15 @@ async def build_export(db: AsyncSession, tenant_id: uuid.UUID, decided_at: str) 
 
 
 async def read_export(auth: AuthContext) -> bytes:
+    from app.services import storage
+
     async with system_session(auth.tenant_id) as db:
         tenant = await db.get(Tenant, auth.tenant_id)
         if tenant is None or not tenant.export_key:
             raise NotFound("The export is not ready.")
         try:
-            content = await _storage("read", tenant.export_key)
-        except FileNotFoundError:
+            content = await storage.read(tenant.export_key)
+        except storage.FileNotStored:
             raise NotFound("The export is not ready.") from None
         await record_security_event(
             db=db,
@@ -173,6 +169,8 @@ async def read_export(auth: AuthContext) -> bytes:
 
 async def delete_organisation(db: AsyncSession, tenant_id: uuid.UUID, decided_at: str) -> None:
     """Remove files, rows and memberships. Safe to repeat after a failure half-way."""
+    from app.services import storage
+
     tenant = await _current_decision(db, tenant_id, decided_at)
     if tenant is None:
         return
@@ -185,8 +183,8 @@ async def delete_organisation(db: AsyncSession, tenant_id: uuid.UUID, decided_at
         )
         for path in sorted({*paths, export_key or ""} - {""}):
             try:
-                await _storage("delete", path)
-            except FileNotFoundError:
+                await storage.delete(path)
+            except storage.FileNotStored:
                 continue
         for model in (
             Message,

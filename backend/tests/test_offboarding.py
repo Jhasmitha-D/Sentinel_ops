@@ -22,14 +22,13 @@ from app.db.models import (
 )
 from app.db.session import identity_session, system_session
 from app.services import storage
-from app.services.offboarding import _storage
 from app.worker.loop import drain
 from tests.conftest import PASSWORD
 
 
 async def fill(org, person):
     key = f"documents/{org.id}/one.txt"
-    await _storage("save", key, b"Leave is 24 days.")
+    await storage.save(key, b"Leave is 24 days.")
     async with system_session(org.id) as db:
         conversation = Conversation(tenant_id=org.id, user_id=person.user.id)
         db.add_all(
@@ -116,9 +115,9 @@ async def test_delete_now_removes_only_this_organisation(make_org, platform_clie
     await drain()
     assert await rows_of(database, org) == {}
     assert await rows_of(database, other) == before
-    with pytest.raises(FileNotFoundError):
-        await _storage("read", mine)
-    assert await _storage("read", theirs)
+    with pytest.raises(storage.FileNotStored):
+        await storage.read(mine)
+    assert await storage.read(theirs)
     async with identity_session() as db:
         assert set(await db.scalars(select(Account.email))) == {shared.email}
         actions = {e.action: e for e in await db.scalars(select(PlatformAuditLog))}
@@ -164,8 +163,8 @@ async def test_export_reaches_only_the_admin_then_everything_goes(
         await db.commit()
     await drain()
     assert await rows_of(database, org) == {}
-    with pytest.raises(FileNotFoundError):
-        await _storage("read", f"exports/{org.id}/export.zip")
+    with pytest.raises(storage.FileNotStored):
+        await storage.read(f"exports/{org.id}/export.zip")
 
 
 async def test_keep_until_waits_and_a_new_decision_replaces_it(org, platform_client, database):
@@ -185,4 +184,3 @@ async def test_keep_until_waits_and_a_new_decision_replaces_it(org, platform_cli
     assert (await rows_of(database, org))["tenants"] == 1, "the older decision no longer deletes"
     async with identity_session() as db:
         assert await db.scalar(select(func.count()).select_from(Tenant)) == 1
-    assert storage

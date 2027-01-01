@@ -62,7 +62,7 @@ async def list_users(
         .limit(limit)
         .offset(offset)
     )
-    people = rows.tuples().all()
+    people = [(user, email) for user, email in rows]
     granted: dict[uuid.UUID, list[uuid.UUID]] = {}
     for user_id, department_id in await db.execute(
         select(UserDepartment.user_id, UserDepartment.department_id).where(

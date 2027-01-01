@@ -14,12 +14,13 @@ pooled connection never carries them to another request.
 import json
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from functools import lru_cache
 from typing import Any
 
 from fastapi import Depends
 from sqlalchemy import event, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session
 
@@ -110,7 +111,9 @@ async def as_identity(db: AsyncSession) -> AsyncIterator[AsyncSession]:
     finally:
         db.info[_ROLE_KEY] = previous
         if db.is_active:
-            await db.execute(text(f"SET LOCAL ROLE {previous}"))
+            # After a database error the transaction accepts nothing more, so the switch cannot matter.
+            with suppress(DBAPIError):
+                await db.execute(text(f"SET LOCAL ROLE {previous}"))
 
 
 async def get_db(auth: AuthContext = Depends(get_current_auth)) -> AsyncGenerator[AsyncSession, None]:

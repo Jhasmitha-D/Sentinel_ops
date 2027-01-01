@@ -56,3 +56,9 @@ records its defaults, the additions it needed, and the choices made where it lef
 - **Environment names.** Model names are per provider: `OPENAI_`, `GEMINI_` and `LM_STUDIO_` before
   `CHAT_MODEL_LOW`, `CHAT_MODEL_STRONG` and `EMBEDDING_MODEL`. Added `MIGRATION_DATABASE_URL`,
   `COOKIE_DOMAIN` and `MODEL_PRICES`. Key Vault values arrive as environment variables.
+- **Offboarding.** The export is kept for 30 days for the Admin to collect, then everything is deleted.
+  It leaves out private chats, because only their owner may read them. A later decision replaces an
+  earlier one. Usage costs stay without any identity, so the platform's monthly total stays correct.
+- **Who can read access-request content.** Access lasts at most 30 days, and the Admin can end it early.
+- **Client addresses.** Login limits count per address, so the hosted API must trust the ingress proxy
+  header (`FORWARDED_ALLOW_IPS` for Uvicorn). Set this at deployment.
