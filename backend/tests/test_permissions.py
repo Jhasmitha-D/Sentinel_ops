@@ -49,7 +49,20 @@ ENDPOINTS = [
     ("GET", "/api/organisation/access-requests", None, ORG_ADMIN),
     ("POST", "/api/organisation/access-requests/{id}", {"decision": "deny"}, ORG_ADMIN),
     ("GET", "/api/organisation/export", None, ORG_ADMIN),
+    ("GET", "/api/documents", None, OPEN),
+    ("POST", "/api/documents/upload", None, ADMINS),
+    ("POST", "/api/documents/{id}/versions", None, ADMINS),
+    ("GET", "/api/documents/{id}/versions", None, ORG_ADMIN),
+    ("GET", "/api/documents/{id}/versions/1/file", None, ORG_ADMIN),
+    ("DELETE", "/api/documents/{id}?confirm=true", None, ADMINS),
+    ("DELETE", "/api/documents/{id}/permanent?confirm=true", None, ORG_ADMIN),
+    ("POST", "/api/chat/stream", {"message": "", "language": "en"}, OPEN),
+    ("GET", "/api/chat/conversations", None, OPEN),
+    ("GET", "/api/chat/conversations/{id}", None, OPEN),
+    ("DELETE", "/api/chat/conversations/{id}", None, OPEN),
 ]
+# These are called without a valid body, so an allowed call stops at 400.
+INCOMPLETE = {"/api/documents/upload", "/api/documents/{id}/versions", "/api/chat/stream"}
 PLATFORM = [
     ("GET", "/api/platform/auth/me", None),
     ("POST", "/api/platform/auth/logout", None),
@@ -109,9 +122,9 @@ def test_every_route_is_covered():
 
     from app.main import app
 
-    tested = {(m, p) for m, p, *_ in ENDPOINTS + PLATFORM}
+    tested = {(m, p.split("?")[0].replace("/1/", "/{id}/")) for m, p, *_ in ENDPOINTS + PLATFORM}
     for path, operations in app.openapi()["paths"].items():
-        if path.startswith(("/api/documents", "/api/chat")) or path in PUBLIC:
+        if path in PUBLIC:
             continue
         for method in operations:
             assert (method.upper(), re.sub(r"\{\w+\}", "{id}", path)) in tested, f"{method} {path}"
@@ -124,6 +137,8 @@ async def test_role_matrix(org, client_for, role):
     for method, path, body, allowed in ENDPOINTS:
         status = (await call(client, method, path, body)).status_code
         # An allowed call on a missing identifier is 404.
+        if role in allowed and method == "POST" and path in INCOMPLETE and status == 400:
+            continue
         expected = {200, 201, 202, 204, 404} if role in allowed else {403}
         if status not in expected:
             wrong.append((method, path, status))

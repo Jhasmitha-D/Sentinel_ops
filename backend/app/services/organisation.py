@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.security import AuthContext
 from app.db.models import ApprovedContact, Category, Department, Tenant, TenantSetting, utcnow
+from app.guardrails.output_guard import OutputPolicy
 from app.services.audit_proof import record_security_event
 from app.services.errors import Conflict, Forbidden, Invalid, NotFound
 from app.worker.queue import enqueue_job
@@ -324,10 +325,8 @@ def require_ai_ready(settings: TenantSettings) -> None:
         raise Forbidden("AI is off until an Admin sets the AI mode, time zone and security email.")
 
 
-async def load_output_policy(db: AsyncSession, tenant_id: uuid.UUID) -> Any:
+async def load_output_policy(db: AsyncSession, tenant_id: uuid.UUID) -> OutputPolicy:
     """What the output guard redacts for this organisation, and the work contacts it keeps."""
-    from app.guardrails.output_guard import OutputPolicy
-
     settings = await load_tenant_settings(db, tenant_id)
     contacts = await list_approved_contacts(db, tenant_id)
     return OutputPolicy(

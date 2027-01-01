@@ -11,6 +11,7 @@ from app.core.rate_limiter import INCIDENT_DRAFTS_PER_HOUR, enforce_limit
 from app.core.security import AuthContext
 from app.db.models import Department, SecurityIncident, utcnow
 from app.db.session import as_identity
+from app.guardrails.output_guard import sanitize_model_output
 from app.services.audit_proof import record_security_event
 from app.services.errors import Conflict, Forbidden, Invalid, NotFound
 from app.services.organisation import load_output_policy, load_tenant_settings
@@ -23,8 +24,6 @@ NEXT_STATUS = {"open": {"acknowledged", "closed"}, "acknowledged": {"open", "clo
 
 async def create_draft(db: AsyncSession, auth: AuthContext, summary: str, severity: str) -> dict[str, Any]:
     """Prepare a draft. Nothing is reported and nobody is emailed until the person presses Confirm."""
-    from app.guardrails.output_guard import sanitize_model_output
-
     settings = await load_tenant_settings(db, auth.tenant_id)
     if auth.role not in settings.incident_roles:
         raise PermissionError("Your role may not report security incidents.")
