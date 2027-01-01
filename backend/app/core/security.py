@@ -169,18 +169,37 @@ async def get_auth_during_offboarding(request: Request) -> AuthContext:
     return await _auth_from_cookie(request, allow_offboarded=True)
 
 
+async def _deny(request: Request, auth: AuthContext, message: str) -> HTTPException:
+    """Log the refusal in its own transaction, so it stays although the request fails."""
+    from app.db.session import tenant_session
+    from app.services.audit_proof import record_security_event
+
+    route = request.scope.get("route")
+    async with tenant_session(auth) as db:
+        await record_security_event(
+            db=db,
+            tenant_id=auth.tenant_id,
+            user_id=auth.user_id,
+            event_type="ACCESS_DENIED",
+            severity="MEDIUM",
+            details={"method": request.method, "path": getattr(route, "path", "unknown")},
+        )
+        await db.commit()
+    return HTTPException(status.HTTP_403_FORBIDDEN, message)
+
+
 def require_min_role(role: str) -> Callable[..., Awaitable[AuthContext]]:
     needed = ROLE_RANKS[role]
 
-    async def check(auth: AuthContext = Depends(get_current_auth)) -> AuthContext:
+    async def check(request: Request, auth: AuthContext = Depends(get_current_auth)) -> AuthContext:
         if auth.role_rank < needed:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have permission to do this.")
+            raise await _deny(request, auth, "You do not have permission to do this.")
         return auth
 
     return check
 
 
-async def require_org_admin(auth: AuthContext = Depends(get_current_auth)) -> AuthContext:
+async def require_org_admin(request: Request, auth: AuthContext = Depends(get_current_auth)) -> AuthContext:
     if not auth.is_org_admin:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an organisation-wide Admin can do this.")
+        raise await _deny(request, auth, "Only an organisation-wide Admin can do this.")
     return auth

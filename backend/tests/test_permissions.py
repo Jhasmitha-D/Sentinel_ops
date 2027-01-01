@@ -130,6 +130,15 @@ async def test_role_matrix(org, client_for, role):
     assert wrong == []
 
 
+async def test_refusals_are_logged(org, client_for):
+    viewer = await org.member("viewer", ("HR",))
+    path = f"/api/organisation/users/{ID}/reset"
+    assert (await client_for(viewer).post(path)).status_code == 403
+    entry = (await events(org, "ACCESS_DENIED"))[0]
+    assert entry.user_id == viewer.user.id and entry.department_ids == [org.departments["HR"].id]
+    assert entry.details == {"method": "POST", "path": "/api/organisation/users/{user_id}/reset"}
+
+
 async def test_nothing_works_without_signing_in(client_for):
     client = client_for()
     for method, path, body, *_ in ENDPOINTS + PLATFORM:
