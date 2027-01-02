@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { LoginSteps } from "@/components/LoginSteps";
-import { Notice } from "@/components/Notice";
+import { Problem } from "@/components/Problem";
 import { auth } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { LoginResult } from "@/types/api";
@@ -23,7 +23,7 @@ export default function GoogleCallbackPage() {
   return (
     <LoginSteps result={result} onResult={setResult} choose={(tenantId, challenge) => auth.selectOrganisation(challenge, tenantId)}>
       <h1 className="text-xl">{t("login.google")}</h1>
-      {failed ? <><Notice kind="error">{t("login.googleFailed")}</Notice><Link href="/login" className="text-sm">{t("common.back")}</Link></> : <p className="text-sm">{t("common.loading")}</p>}
+      {failed ? <><Problem error={t("login.googleFailed")} kind="session" /><Link href="/login" className="text-sm">{t("common.back")}</Link></> : <p role="status" className="flex items-center gap-2"><i className="spinner" />{t("common.loading")}</p>}
     </LoginSteps>
   );
 }

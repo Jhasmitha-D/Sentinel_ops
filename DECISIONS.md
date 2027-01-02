@@ -100,6 +100,19 @@ records its defaults, the additions it needed, and the choices made where it lef
 - **Travel and expense questions** ("what can I spend on a hotel?") go to the policy documents, not to cloud spending.
 - **AI_PROVIDER_FAKE** gives fixed offline answers for end-to-end and load tests. Production refuses to start with it.
 
+## Interface
+
+Asked for by Dev on 2 January 2027.
+
+- **Colours** are defined only in `frontend/src/app/palette.css`, built from one main teal by Dev's rules. Tailwind's own
+  colours are switched off, so a colour outside the palette does not work. The accent marks the one main button.
+- **Errors** each have a kind (connection, session, no access, not found, conflict, entry, file, limit, blocked, our
+  fault) with its own icon, colours and title. They are all shown by `Problem.tsx`.
+- **Status** is always visible: a bar while requests run, a banner while the server is away, a confirmation after a change.
+- **Dashboard** is the first page after sign-in. It asks only for what the role may see and loads again when the window
+  gets the focus. It does not poll, because that would keep an unattended session alive.
+- **File list in CI** also allows `palette.css`, `error.tsx` and `not-found.tsx`.
+
 ## Accepted security findings
 
 - **CVE-2026-137940 in Pillow 13.0.0**, accepted by Dev on 1 January 2027. No fixed version exists. It can crash

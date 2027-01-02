@@ -1,20 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Badge } from "@/components/Badge";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SelectField, TextField } from "@/components/Field";
+import { Icon } from "@/components/Icon";
 import { NewVersionDialog } from "@/components/NewVersionDialog";
 import { Notice } from "@/components/Notice";
+import { PageHeader } from "@/components/PageHeader";
 import { PagedTable } from "@/components/PagedTable";
+import { RowMenu } from "@/components/RowMenu";
 import { UploadDialog } from "@/components/UploadDialog";
 import { VersionsDialog } from "@/components/VersionsDialog";
 import { documents, organisation } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { isAdmin, isWideAdmin, mayManageDocument, useSession } from "@/lib/session";
+import { notify } from "@/lib/status";
 import { useLoad, usePagedList } from "@/lib/useLoad";
-import type { DocumentItem, DocumentStatus } from "@/types/api";
+import type { DocumentItem, DocumentStatus, ScanStatus } from "@/types/api";
 
 const STATUSES: DocumentStatus[] = ["queued", "held", "processing", "ready", "failed", "archived"];
+const SCAN_LOOK: Partial<Record<ScanStatus, string>> = { clean: "text-ok", infected: "text-danger", failed: "text-danger", pending: "text-warn" };
 const REFRESH_MS = 5000;
 type Open = { kind: "upload" } | { kind: "version" | "history" | "archive" | "remove"; item: DocumentItem };
 
@@ -40,12 +46,12 @@ export default function DocumentsPage() {
   const wide = isWideAdmin(me);
   return (
     <>
-      <div className="flex items-center justify-between gap-4">
-        <h1>{t("documents.title")}</h1>
-        {isAdmin(me) && <button type="button" className="btn btn-primary" onClick={() => setOpen({ kind: "upload" })}>{t("documents.upload")}</button>}
-      </div>
+      <PageHeader icon="document" title={t("documents.title")} help={t("documents.levelHelp")}>
+        {isAdmin(me) && <button type="button" className="btn btn-primary" onClick={() => setOpen({ kind: "upload" })}><Icon name="upload" />{t("documents.upload")}</button>}
+      </PageHeader>
       {uploaded && <Notice kind="success">{t("documents.uploaded")}</Notice>}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {working && <Notice><span className="flex items-center gap-2"><i className="spinner" />{t("documents.working")}</span></Notice>}
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <TextField label={t("documents.search")} type="search" value={filters.q} onChange={set("q")} />
         <SelectField label={t("documents.category")} value={filters.category_id} onChange={set("category_id")}>
           <option value="">{t("common.all")}</option>
@@ -62,29 +68,36 @@ export default function DocumentsPage() {
       </div>
       <PagedTable
         list={list}
-        headers={[t("documents.uploadTitle"), t("documents.category"), t("documents.department"), t("documents.level"), t("documents.version"), t("common.status"), t("documents.scan"), t("common.created"), ...(isAdmin(me) ? [t("common.actions")] : [])]}
+        icon="document"
+        headers={[t("documents.uploadTitle"), t("documents.department"), t("documents.level"), t("documents.version"), t("common.status"), t("common.created"), ...(isAdmin(me) ? [t("common.actions")] : [])]}
         row={(d) => (
           <tr key={d.id}>
-            <td className="font-medium">{d.title}</td>
-            <td>{d.category_name}</td>
+            <td><div className="font-semibold">{d.title}</div><div className="text-xs font-normal text-muted">{d.category_name}</div></td>
             <td>{d.department_name ?? t("documents.wide")}</td>
-            <td>{d.access_level}</td>
+            <td><span className="inline-flex items-center gap-1"><Icon name="lock" className="size-3.5 text-muted" />{d.access_level}</span></td>
             <td>{d.version}</td>
-            <td>{label("docStatus", d.status)}{d.error && <div className="text-xs text-red-800">{d.error}</div>}</td>
-            <td>{label("scan", d.scan_status)}</td>
+            <td>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge code={d.status}>{label("docStatus", d.status)}</Badge>
+                <span title={`${t("documents.scan")}: ${label("scan", d.scan_status)}`} className={SCAN_LOOK[d.scan_status] ?? "text-edge"}><Icon name="shield" /><span className="sr-only">{label("scan", d.scan_status)}</span></span>
+                {d.error && <div className="w-full text-xs text-danger">{d.error}</div>}
+              </div>
+            </td>
             <td className="whitespace-nowrap">{date(d.created_at)}</td>
             {isAdmin(me) && (
               <td>
-                <div className="flex flex-wrap gap-1">
-                  {mayManageDocument(me, d.department_id) && d.status !== "archived" && (
-                    <>
-                      <button type="button" className="btn" onClick={() => setOpen({ kind: "version", item: d })}>{t("documents.newVersion")}</button>
-                      <button type="button" className="btn" onClick={() => setOpen({ kind: "archive", item: d })}>{t("documents.archive")}</button>
-                    </>
-                  )}
-                  {wide && <button type="button" className="btn" onClick={() => setOpen({ kind: "history", item: d })}>{t("documents.versions")}</button>}
-                  {wide && <button type="button" className="btn text-red-800" onClick={() => setOpen({ kind: "remove", item: d })}>{t("documents.remove")}</button>}
-                </div>
+                {(wide || (mayManageDocument(me, d.department_id) && d.status !== "archived")) && (
+                  <RowMenu name={d.title}>
+                    {mayManageDocument(me, d.department_id) && d.status !== "archived" && (
+                      <>
+                        <button type="button" className="menu-item" onClick={() => setOpen({ kind: "version", item: d })}><Icon name="upload" />{t("documents.newVersion")}</button>
+                        <button type="button" className="menu-item" onClick={() => setOpen({ kind: "archive", item: d })}><Icon name="archive" />{t("documents.archive")}</button>
+                      </>
+                    )}
+                    {wide && <button type="button" className="menu-item" onClick={() => setOpen({ kind: "history", item: d })}><Icon name="history" />{t("documents.versions")}</button>}
+                    {wide && <button type="button" className="menu-item text-danger" onClick={() => setOpen({ kind: "remove", item: d })}><Icon name="trash" />{t("documents.remove")}</button>}
+                  </RowMenu>
+                )}
               </td>
             )}
           </tr>
@@ -95,11 +108,11 @@ export default function DocumentsPage() {
       {open?.kind === "history" && <VersionsDialog document={open.item} onClose={close} />}
       {open?.kind === "archive" && (
         <ConfirmDialog title={t("documents.archive")} action={t("documents.archive")} text={t("documents.archiveConfirm", { title: open.item.title })}
-          onConfirm={async () => { await documents.archive(open.item.id); await reload(); }} onClose={close} />
+          onConfirm={async () => { await documents.archive(open.item.id); notify(t("toast.archived", { name: open.item.title })); await reload(); }} onClose={close} />
       )}
       {open?.kind === "remove" && (
         <ConfirmDialog title={t("documents.remove")} action={t("documents.remove")} text={t("documents.removeConfirm", { title: open.item.title })}
-          onConfirm={async () => { await documents.remove(open.item.id); await reload(); }} onClose={close} />
+          onConfirm={async () => { await documents.remove(open.item.id); notify(t("toast.removed", { name: open.item.title })); await reload(); }} onClose={close} />
       )}
     </>
   );

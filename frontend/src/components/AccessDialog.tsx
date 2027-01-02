@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Dialog } from "@/components/Dialog";
 import { SelectField, TextField } from "@/components/Field";
 import { GrantsFields, NO_GRANTS } from "@/components/GrantsFields";
-import { Notice } from "@/components/Notice";
+import { Problem } from "@/components/Problem";
 import { useI18n } from "@/lib/i18n";
 import { useAction } from "@/lib/useAction";
 import type { Grants, IdName, OrgUser, Role } from "@/types/api";
@@ -42,10 +42,10 @@ export function AccessDialog({ user, departments, withRole = true, onSave, onClo
           </SelectField>
         )}
         <GrantsFields departments={departments} value={grants} onChange={setGrants} />
-        <Notice kind="error">{error}</Notice>
+        <Problem error={error} />
         <div className="flex justify-end gap-2">
           <button type="button" className="btn" onClick={onClose}>{t("common.cancel")}</button>
-          <button className="btn btn-primary" disabled={busy}>{t(user ? "common.save" : "users.invite")}</button>
+          <button className="btn btn-primary" aria-busy={busy} disabled={busy}>{t(user ? "common.save" : "users.invite")}</button>
         </div>
       </form>
     </Dialog>

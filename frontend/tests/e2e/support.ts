@@ -15,7 +15,9 @@ export async function signIn(page: Page, name: string, organisation?: string) {
     await page.getByLabel("Code").fill(MFA_CODE);
     await page.getByRole("button", { name: "Continue" }).click();
   }
-  await expect(page).toHaveURL(/\/workspace$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.waitForLoadState("networkidle"); // Leaving while the dashboard loads would cut its requests off.
+  await page.goto("/workspace");
 }
 
 export const post = (page: Page, path: string, data: unknown = {}) => page.request.post(`${API}${path}`, { data });

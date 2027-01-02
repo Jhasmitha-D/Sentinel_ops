@@ -1,8 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { Badge } from "@/components/Badge";
 import { SelectField, TextField } from "@/components/Field";
 import { Guard } from "@/components/Guard";
+import { Icon } from "@/components/Icon";
+import { PageHeader } from "@/components/PageHeader";
 import { PagedTable } from "@/components/PagedTable";
 import { audit } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -23,9 +26,8 @@ function AuditLogView() {
   const set = (name: keyof typeof EMPTY) => (e: { target: { value: string } }) => setDraft({ ...draft, [name]: e.target.value });
   return (
     <>
-      <h1>{t("audit.title")}</h1>
-      <p className="text-sm text-slate-600">{t("audit.help")}</p>
-      <form className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5" onSubmit={(e) => { e.preventDefault(); setFilters({ ...draft, event: draft.event.trim().toUpperCase().replaceAll(" ", "_") }); }}>
+      <PageHeader icon="list" title={t("audit.title")} help={t("audit.help")} />
+      <form className="grid grid-cols-2 items-end gap-2 lg:grid-cols-5" onSubmit={(e) => { e.preventDefault(); setFilters({ ...draft, event: draft.event.trim().toUpperCase().replaceAll(" ", "_") }); }}>
         <TextField label={t("audit.event")} placeholder="REQUEST_COMPLETED" value={draft.event} onChange={set("event")} />
         <SelectField label={t("incidents.severity")} value={draft.severity} onChange={set("severity")}>
           <option value="">{t("common.all")}</option>
@@ -33,7 +35,7 @@ function AuditLogView() {
         </SelectField>
         <TextField label={t("audit.from")} type="date" value={draft.date_from} onChange={set("date_from")} />
         <TextField label={t("audit.to")} type="date" value={draft.date_to} onChange={set("date_to")} />
-        <button className="btn btn-primary">{t("common.apply")}</button>
+        <button className="btn btn-primary"><Icon name="search" />{t("common.apply")}</button>
       </form>
       <PagedTable
         list={list}
@@ -42,7 +44,7 @@ function AuditLogView() {
           <tr key={log.id}>
             <td className="whitespace-nowrap">{date(log.created_at)}</td>
             <td className="font-mono text-xs">{log.event_type}</td>
-            <td>{label("severity", log.severity)}</td>
+            <td><Badge code={log.severity}>{label("severity", log.severity)}</Badge></td>
             <td>{log.user_email ?? t("common.dash")}</td>
             <td>{log.departments.join(", ") || t("common.dash")}</td>
             <td>{label("playbook", log.playbook_used)}</td>

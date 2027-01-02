@@ -1,9 +1,12 @@
 "use client";
 
+import { Loading } from "@/components/Loading";
 import { useState, type FormEvent } from "react";
 import { TextField } from "@/components/Field";
 import { Meter } from "@/components/Meter";
 import { Notice } from "@/components/Notice";
+import { PageHeader } from "@/components/PageHeader";
+import { Problem } from "@/components/Problem";
 import { PagedTable } from "@/components/PagedTable";
 import { platform } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -23,16 +26,17 @@ export default function PlatformUsagePage() {
   };
   return (
     <>
-      <h1>{t("menu.usage")}</h1>
+      <PageHeader icon="money" title={t("menu.usage")} />
+      {!data && !error && <Loading />}
       {data && (
-        <section className="card max-w-md space-y-4">
+        <section className="card space-y-3">
           <h2>{t("platform.usedCap")}</h2>
           <Meter label={t("platform.usedCap")} used={data.used_usd} limit={data.cap_usd} />
-          <form onSubmit={save} className="space-y-3">
+          <form onSubmit={save} className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
             <TextField label={t("platform.cap")} help={t("platform.capHelp")} type="number" min={0} step={0.01} required value={cap ?? data.cap_usd} onChange={(e) => setCap(e.target.value)} />
-            <Notice kind="error">{saveError}</Notice>
+            <Problem error={saveError} />
             {saved && <Notice kind="success">{t("common.saved")}</Notice>}
-            <button className="btn btn-primary" disabled={busy || cap === null}>{t("common.save")}</button>
+            <button className="btn btn-primary" aria-busy={busy} disabled={busy || cap === null}>{t("common.save")}</button>
           </form>
         </section>
       )}
