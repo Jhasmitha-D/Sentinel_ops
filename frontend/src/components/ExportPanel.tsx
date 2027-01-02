@@ -1,6 +1,7 @@
 "use client";
 
 import { Notice } from "@/components/Notice";
+import { Problem } from "@/components/Problem";
 import { ApiError, organisation } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useAction } from "@/lib/useAction";
@@ -20,7 +21,7 @@ export function ExportPanel({ intro }: { intro: string }) {
   return (
     <div className="space-y-4">
       <p className="text-sm">{intro}</p>
-      <Notice kind="error">{error}</Notice>
+      <Problem error={error} />
       {missing && <Notice>{t("export.notReady")}</Notice>}
       <button type="button" className="btn btn-primary" disabled={busy} onClick={download}>{t("export.download")}</button>
     </div>

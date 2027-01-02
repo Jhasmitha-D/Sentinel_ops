@@ -1,3 +1,4 @@
+import type { ProblemKind } from "@/lib/errors";
 import type { ChatTurn, Citation, IncidentDraft, Proof, Stage, StreamEvent } from "@/types/api";
 
 /** One question with everything the stream returned for it. */
@@ -9,7 +10,8 @@ export interface Exchange {
   answer: string | null;
   citations: Citation[];
   proof: Proof | null;
-  problem: { kind: "blocked" | "limit" | "error"; message: string } | null;
+  /** failure is set when the request itself failed, and then chooses the design of the error. */
+  problem: { kind: "blocked" | "limit" | "error"; message: string; failure?: ProblemKind } | null;
 }
 
 export const newExchange = (question: string): Exchange => ({

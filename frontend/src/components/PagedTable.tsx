@@ -1,33 +1,42 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Notice } from "@/components/Notice";
-import { errorText } from "@/lib/errors";
+import { Children, cloneElement, type ReactElement, type ReactNode } from "react";
+import { Empty } from "@/components/Empty";
+import type { IconName } from "@/components/Icon";
+import { Loading } from "@/components/Loading";
+import { Problem } from "@/components/Problem";
 import { useI18n } from "@/lib/i18n";
 import type { usePagedList } from "@/lib/useLoad";
 
+type Row = ReactElement<{ children: ReactNode }>;
 interface Props<T> {
-  list: Omit<ReturnType<typeof usePagedList<T>>, "reload">;
+  list: Omit<ReturnType<typeof usePagedList<T>>, "reload"> & { reload?: () => Promise<void> };
   headers: string[];
-  row: (item: T) => ReactNode;
+  row: (item: T) => Row;
+  icon?: IconName;
 }
 
-export function PagedTable<T>({ list, headers, row }: Props<T>) {
+/** Gives each cell its column name, which a phone shows beside the value. */
+const label = (row: Row, headers: string[]) => cloneElement(row, {
+  children: Children.toArray(row.props.children).map((cell, i) => cloneElement(cell as ReactElement<{ "data-label"?: string }>, { "data-label": headers[i] })),
+});
+
+export function PagedTable<T>({ list, headers, row, icon }: Props<T>) {
   const { t } = useI18n();
-  if (list.error) return <Notice kind="error">{errorText(list.error, t)}</Notice>;
-  if (!list.items) return <p className="text-sm text-slate-600">{t("common.loading")}</p>;
+  if (list.error) return <Problem error={list.error} onRetry={list.reload && (() => void list.reload?.())} />;
+  if (!list.items) return <Loading />;
   return (
-    <div className="space-y-3">
-      {list.items.length === 0 ? <p className="text-sm text-slate-600">{t("common.empty")}</p> : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+    <div className="space-y-2">
+      {list.items.length === 0 ? <Empty icon={icon} /> : (
+        <div className="overflow-x-auto rounded-lg border border-line bg-surface">
           <table className="table">
             <thead><tr>{headers.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
-            <tbody>{list.items.map(row)}</tbody>
+            <tbody>{list.items.map((item) => label(row(item), headers))}</tbody>
           </table>
         </div>
       )}
       {(list.page > 0 || list.hasNext) && (
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex items-center gap-2">
           <button type="button" className="btn" disabled={list.page === 0} onClick={() => list.setPage(list.page - 1)}>{t("common.previous")}</button>
           {t("common.page", { page: list.page + 1 })}
           <button type="button" className="btn" disabled={!list.hasNext} onClick={() => list.setPage(list.page + 1)}>{t("common.next")}</button>

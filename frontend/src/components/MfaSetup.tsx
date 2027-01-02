@@ -3,7 +3,7 @@
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState, type FormEvent } from "react";
 import { TextField } from "@/components/Field";
-import { Notice } from "@/components/Notice";
+import { Problem } from "@/components/Problem";
 import { useI18n } from "@/lib/i18n";
 import { useAction } from "@/lib/useAction";
 import type { MfaSetupDone, MfaSetupStart } from "@/types/api";
@@ -31,7 +31,7 @@ export function MfaSetup({ challenge, start, finish, onDone }: Props) {
       <div className="space-y-4">
         <h1 className="text-xl">{t("mfa.codesTitle")}</h1>
         <p className="text-sm">{t("mfa.codesHelp")}</p>
-        <ul className="grid grid-cols-2 gap-2 rounded-md bg-slate-100 p-3 font-mono text-sm">{codes.map((c) => <li key={c}>{c}</li>)}</ul>
+        <ul className="grid grid-cols-2 gap-2 rounded-md bg-soft p-3 font-mono text-sm">{codes.map((c) => <li key={c}>{c}</li>)}</ul>
         <button type="button" className="btn btn-primary" onClick={onDone}>{t("mfa.codesSaved")}</button>
       </div>
     );
@@ -50,9 +50,9 @@ export function MfaSetup({ challenge, start, finish, onDone }: Props) {
           <p className="text-sm">{t("mfa.secret")} <code className="break-all">{setup.secret}</code></p>
         </>
       )}
-      <Notice kind="error">{error}</Notice>
+      <Problem error={error} />
       <TextField label={t("mfa.code")} value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" required />
-      <button className="btn btn-primary" disabled={busy || !setup}>{t("common.continue")}</button>
+      <button className="btn btn-primary" aria-busy={busy} disabled={busy || !setup}>{t("common.continue")}</button>
     </form>
   );
 }
