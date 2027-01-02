@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -25,6 +26,12 @@ SAFE = {
 
 def build(**changes) -> Settings:
     return Settings(_env_file=None, **(SAFE | changes))
+
+
+def test_sample_settings_have_no_comment_after_a_value():
+    """Docker Compose reads a comment after an empty value as the value, which breaks cookies and links."""
+    lines = (Path(__file__).parents[1] / ".env.example").read_text().splitlines()
+    assert [line for line in lines if not line.startswith("#") and " #" in line] == []
 
 
 def test_safe_production_settings_start():

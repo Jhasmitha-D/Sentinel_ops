@@ -290,13 +290,6 @@ export function createMockApi() {
     function answer(chat: ChatRequest, text: string): StreamEvent[] {
       const events: StreamEvent[] = [];
       let conversation = t.conversations.find((c) => c.id === chat.conversation_id && c.user_id === user.id);
-      if (t.settings.chat_history) {
-        if (!conversation) {
-          conversation = { id: id(), user_id: user.id, title: text.slice(0, 60), created_at: NOW, messages: [] };
-          t.conversations.unshift(conversation);
-        }
-        events.push({ type: "conversation", conversation_id: conversation.id });
-      }
       events.push({ type: "progress", stage: "checking" });
       if (/ignore (all|previous)/i.test(text)) return [...events, { type: "blocked", message: "The request was blocked by the security checks." }];
       if (/spend limit/i.test(text)) return [...events, { type: "limit", message: "The daily limit for your department is reached." }];
@@ -312,8 +305,17 @@ export function createMockApi() {
       }
       const turns = chat.history?.length ?? conversation?.messages.length ?? 0;
       const content = `[${chat.language}] Answer to: ${text} (earlier turns: ${turns})`;
-      conversation?.messages.push({ role: "user", content: text, created_at: NOW }, { role: "assistant", content, created_at: NOW });
-      events.push({ type: "progress", stage: "writing" }, { type: "progress", stage: "reviewing" }, { type: "answer", content });
+      events.push({ type: "progress", stage: "writing" }, { type: "progress", stage: "reviewing" });
+      if (t.settings.chat_history) {
+        // Like the API: a conversation exists only once a question is answered.
+        if (!conversation) {
+          conversation = { id: id(), user_id: user.id, title: text.slice(0, 60), created_at: NOW, messages: [] };
+          t.conversations.unshift(conversation);
+        }
+        conversation.messages.push({ role: "user", content: text, created_at: NOW }, { role: "assistant", content, created_at: NOW });
+        events.push({ type: "conversation", conversation_id: conversation.id });
+      }
+      events.push({ type: "answer", content });
       if (t.settings.citations) events.push({ type: "citations", citations: [{ title: `${t.org.name} leave policy`, version: 2, chunk_id: "chunk-1" }] });
       events.push({ type: "proof", proof_hash: /no proof/i.test(text) ? "" : "feed".repeat(16), playbook: cost ? "finops_ops" : "hr_policy", tools: ["search_policy_docs"], model: "mock-low" });
       return events;

@@ -4,9 +4,10 @@ import { useState, type FormEvent } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { TextField } from "@/components/Field";
 import { Notice } from "@/components/Notice";
-import { organisation } from "@/lib/api";
+import { auth, organisation } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { useI18n } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 import { useAction } from "@/lib/useAction";
 import { useLoad } from "@/lib/useLoad";
 import type { IdName } from "@/types/api";
@@ -14,18 +15,21 @@ import type { IdName } from "@/types/api";
 export default function DepartmentsPage() {
   const { t } = useI18n();
   const { busy, error, run } = useAction();
+  const { setMe } = useSession();
   const list = useLoad(() => organisation.departments(), []);
+  // The other pages offer the departments of the session, so it is loaded again too.
+  const refresh = async () => { await list.reload(); setMe(await auth.me()); };
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<IdName | null>(null);
   const [removing, setRemoving] = useState<IdName | null>(null);
   const add = (e: FormEvent) => {
     e.preventDefault();
-    void run(async () => { await organisation.addDepartment(name.trim()); setName(""); await list.reload(); });
+    void run(async () => { await organisation.addDepartment(name.trim()); setName(""); await refresh(); });
   };
   const rename = () => run(async () => {
     await organisation.renameDepartment(editing!.id, editing!.name.trim());
     setEditing(null);
-    await list.reload();
+    await refresh();
   });
   return (
     <>
@@ -57,7 +61,7 @@ export default function DepartmentsPage() {
       </ul>
       {removing && (
         <ConfirmDialog title={t("common.delete")} text={t("departments.deleteConfirm", { name: removing.name })} action={t("common.delete")} onClose={() => setRemoving(null)}
-          onConfirm={async () => { await organisation.removeDepartment(removing.id); await list.reload(); }} />
+          onConfirm={async () => { await organisation.removeDepartment(removing.id); await refresh(); }} />
       )}
     </>
   );

@@ -70,6 +70,17 @@ test("Organisation-wide Admin: invites, sets grants, approves access and sees ol
   await expect(page.getByRole("dialog").getByText("Version 1")).toBeVisible();
 });
 
+test("Organisation-wide Admin: a new department can be used at once", async ({ page }) => {
+  await signIn(page, "admin");
+  await page.goto("/organisation/departments");
+  await page.getByLabel("New department").fill("Legal");
+  await page.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByRole("button", { name: "Edit: Legal" })).toBeVisible();
+  await page.getByRole("link", { name: "Documents" }).click();
+  await page.getByRole("button", { name: "Upload a document" }).click();
+  await page.getByRole("dialog").getByLabel("Department").selectOption("Legal");
+});
+
 test("Platform admin: creates an organisation and offboards one", async ({ page }) => {
   await page.goto("/platform");
   await expect(page).toHaveURL(/\/platform\/login$/);

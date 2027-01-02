@@ -32,8 +32,8 @@ export default function OrganisationUsagePage() {
               <tbody>
                 {data.daily.map((d) => (
                   <tr key={`${d.department_id}-${d.user_email}`}>
-                    <td>{d.department_name}</td><td>{d.user_email ?? t("common.all")}</td>
-                    <td><Meter label={d.department_name} used={d.used_usd} limit={d.limit_usd} /></td><td>{t(`spendState.${d.state}`)}</td>
+                    <td>{d.department_name ?? t("usage.noDepartment")}</td><td>{d.user_email ?? t("common.all")}</td>
+                    <td><Meter label={d.department_name ?? t("usage.noDepartment")} used={d.used_usd} limit={d.limit_usd} /></td><td>{t(`spendState.${d.state}`)}</td>
                   </tr>
                 ))}
               </tbody>

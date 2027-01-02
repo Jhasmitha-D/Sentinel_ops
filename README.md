@@ -25,17 +25,32 @@ Stop with `Ctrl+C`. To also delete the local data, run `docker compose -f infra/
 
 ### AI answers
 
-By default the app uses fixed offline answers, so it needs no key and costs nothing. To use a real provider, create `backend/.env` from `backend/.env.example`, set the key, and start with `AI_PROVIDER_FAKE=false` in front of the command. Then choose the matching AI mode under Organisation, Settings.
+By default the app uses fixed offline answers that start with "Test answer", so it needs no key and costs nothing. To use a real provider:
+
+1. Create `backend/.env` from `backend/.env.example` and set the key. Docker Compose sets the database, mail and secret values itself.
+2. Delete the local data if you used the offline answers before, because their search index does not fit a real provider: `docker compose -f infra/local/docker-compose.yml down --volumes`.
+3. Start with the offline answers switched off:
+
+   ```sh
+   # Windows PowerShell
+   $env:AI_PROVIDER_FAKE="false"; docker compose -f infra/local/docker-compose.yml up --build
+   # macOS and Linux
+   AI_PROVIDER_FAKE=false docker compose -f infra/local/docker-compose.yml up --build
+   ```
+
+4. Choose the matching AI mode under Organisation, Settings.
 
 **LM Studio** runs on your computer, outside Docker:
 
-1. In LM Studio, load a chat model that supports tool calls and an embedding model, then start the local server and allow connections from the network.
+1. In LM Studio, load a chat model that supports tool calls and an embedding model with 768 values, such as nomic-embed-text-v1.5, then start the local server and allow connections from the network.
 2. In `backend/.env`, set `LM_STUDIO_BASE_URL=http://host.docker.internal:1234/v1` and the three `LM_STUDIO_...MODEL` names.
 3. Start with `AI_PROVIDER_FAKE=false` and choose "Free: LM Studio" in the settings.
 
 LM Studio is refused outside development.
 
 ### Optional parts
+
+In PowerShell, set a variable first, as shown above, instead of writing it in front of the command.
 
 | Part | Start with |
 | --- | --- |

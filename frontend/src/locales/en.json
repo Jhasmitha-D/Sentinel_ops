@@ -338,6 +338,7 @@
   "usage.used": "{used} of {limit} USD",
   "usage.daily": "Today",
   "usage.user": "User",
+  "usage.noDepartment": "No primary department",
   "usage.platformCap": "The platform-wide cap is reached, so AI is blocked for every organisation.",
   "usage.reindexRunning": "Documents are being indexed again. The old index stays in use until this is done.",
   "usage.reindexPaused": "Re-indexing is paused. The old index stays in use.",

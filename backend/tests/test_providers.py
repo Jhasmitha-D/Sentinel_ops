@@ -88,8 +88,8 @@ async def test_retries_are_limited_and_errors_are_clear():
     assert (await provider.embed("m", ["a"], "query", 2)).input_tokens == 3
     seen = []
     with pytest.raises(ProviderQuotaError):
-        await openai((429, {}), (429, {}), (429, {}), seen=seen).embed("m", ["a"], "query", 2)
-    assert len(seen) == 3
+        await openai(*[(429, {})] * 4, seen=seen).embed("m", ["a"], "query", 2)
+    assert len(seen) == 4
     with pytest.raises(ProviderQuotaError):
         await openai((429, {"error": {"code": "insufficient_quota"}})).embed("m", ["a"], "query", 2)
     with pytest.raises(ProviderError) as refused:
