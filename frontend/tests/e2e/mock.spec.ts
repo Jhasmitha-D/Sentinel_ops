@@ -241,3 +241,15 @@ for (const [name, code, send, menuItem] of [["English", "en", "Send", "Documents
     }
   });
 }
+
+test("A saved language does not clash with the English page from the server", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem("language", "ta"));
+  for (const path of ["/login", "/forgot-password", "/platform/login"]) {
+    await page.goto(path);
+    await expect(page.locator("html")).toHaveAttribute("lang", "ta");
+    await expect(page.getByLabel("மின்னஞ்சல்")).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
