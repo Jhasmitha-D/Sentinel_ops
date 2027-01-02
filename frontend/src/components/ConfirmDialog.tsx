@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog } from "@/components/Dialog";
-import { Notice } from "@/components/Notice";
+import { Problem } from "@/components/Problem";
 import { useAction } from "@/lib/useAction";
 import { useI18n } from "@/lib/i18n";
 
@@ -14,7 +14,7 @@ export function ConfirmDialog({ title, text, action, onConfirm, onClose }: Props
   return (
     <Dialog title={title} onClose={onClose}>
       <p className="text-sm">{text}</p>
-      <Notice kind="error">{error}</Notice>
+      <Problem error={error} />
       <div className="flex justify-end gap-2">
         <button type="button" className="btn" onClick={onClose}>{t("common.cancel")}</button>
         <button type="button" className="btn btn-danger" disabled={busy} onClick={async () => { if (await run(onConfirm)) onClose(); }}>{action}</button>

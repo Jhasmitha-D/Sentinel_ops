@@ -5,9 +5,9 @@ interface Common { label: string; help?: string }
 function Wrapper({ id, label, help, children }: Common & { id: string; children: ReactNode }) {
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="block text-sm font-medium text-slate-800">{label}</label>
+      <label htmlFor={id} className="block text-sm font-medium text-dark">{label}</label>
       {children}
-      {help && <p id={`${id}-help`} className="text-xs text-slate-600">{help}</p>}
+      {help && <p id={`${id}-help`} className="text-xs text-muted">{help}</p>}
     </div>
   );
 }
@@ -29,10 +29,10 @@ export function CheckField({ label, help, ...props }: Common & InputHTMLAttribut
   return (
     <div>
       <label htmlFor={id} className="flex items-start gap-2 text-sm">
-        <input id={id} type="checkbox" aria-describedby={help && `${id}-help`} className="mt-0.5 size-4 accent-blue-800" {...props} />
+        <input id={id} type="checkbox" aria-describedby={help && `${id}-help`} className="mt-0.5 size-4 accent-main" {...props} />
         {label}
       </label>
-      {help && <p id={`${id}-help`} className="ml-6 text-xs text-slate-600">{help}</p>}
+      {help && <p id={`${id}-help`} className="ml-6 text-xs text-muted">{help}</p>}
     </div>
   );
 }

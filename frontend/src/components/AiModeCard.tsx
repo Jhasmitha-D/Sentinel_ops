@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Dialog } from "@/components/Dialog";
 import { CheckField } from "@/components/Field";
 import { Notice } from "@/components/Notice";
+import { Problem } from "@/components/Problem";
 import { useI18n, type Key } from "@/lib/i18n";
 import { useAction } from "@/lib/useAction";
 import type { OrgSettings, SettingsPatch } from "@/types/api";
@@ -33,8 +34,8 @@ export function AiModeCard({ settings, onSave }: { settings: OrgSettings; onSave
         <legend className="sr-only">{t("settings.ai")}</legend>
         {modes.map((m) => (
           <label key={m} className="flex items-start gap-2 text-sm">
-            <input type="radio" name="ai-mode" className="mt-0.5 size-4 accent-blue-800" checked={chosen === m} onChange={() => setChosen(m)} />
-            <span><span className="font-medium">{t(NAMES[m])}</span><span className="block text-xs text-slate-600">{t(HELP[m])}</span></span>
+            <input type="radio" name="ai-mode" className="mt-0.5 size-4 accent-main" checked={chosen === m} onChange={() => setChosen(m)} />
+            <span><span className="font-medium">{t(NAMES[m])}</span><span className="block text-xs text-muted">{t(HELP[m])}</span></span>
           </label>
         ))}
       </fieldset>
@@ -43,7 +44,7 @@ export function AiModeCard({ settings, onSave }: { settings: OrgSettings; onSave
         <Dialog title={t("settings.aiChange")} onClose={() => setConfirming(false)}>
           <p className="text-sm">{t("settings.aiConfirm", { mode: t(NAMES[chosen]) })}</p>
           {chosen === "gemini" && <><Notice kind="warning">{t("settings.geminiWarning")}</Notice><CheckField label={t("settings.geminiAccept")} checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /></>}
-          <Notice kind="error">{error}</Notice>
+          <Problem error={error} />
           <div className="flex justify-end gap-2">
             <button type="button" className="btn" onClick={() => setConfirming(false)}>{t("common.cancel")}</button>
             <button type="button" className="btn btn-primary" disabled={busy || (chosen === "gemini" && !accepted)} onClick={save}>{t("settings.aiChange")}</button>

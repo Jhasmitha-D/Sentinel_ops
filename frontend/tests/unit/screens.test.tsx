@@ -38,7 +38,7 @@ describe("sign-in", () => {
     nav.replace.mockClear();
     const user = await login("both");
     await user.click(await button("Globex"));
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/workspace"));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/dashboard"));
     expect(bodies("POST", "/api/auth/login").at(-1).tenant_id).toBe("globex");
   });
   it("asks an Admin for the code", async () => {
@@ -69,10 +69,10 @@ describe("sign-in", () => {
 
 describe("menu", () => {
   it.each([
-    ["viewer", ["Workspace", "Documents", "Account"]],
-    ["analyst", ["Workspace", "Documents", "Incidents", "Audit log", "Account"]],
-    ["deptadmin", ["Workspace", "Documents", "Incidents", "Audit log", "Account"]],
-    ["admin", ["Workspace", "Documents", "Incidents", "Audit log", "Organisation", "Account"]],
+    ["viewer", ["Dashboard", "Workspace", "Documents", "Account"]],
+    ["analyst", ["Dashboard", "Workspace", "Documents", "Incidents", "Audit log", "Account"]],
+    ["deptadmin", ["Dashboard", "Workspace", "Documents", "Incidents", "Audit log", "Account"]],
+    ["admin", ["Dashboard", "Workspace", "Documents", "Incidents", "Audit log", "Organisation", "Account"]],
   ])("shows %s only the permitted items", async (name, items) => {
     nav.path = "/workspace";
     await signIn(name);
@@ -143,7 +143,8 @@ describe("audit and incidents", () => {
 describe("settings", () => {
   it("asks about existing files and sends only what changed", async () => {
     const user = show(<SettingsPage />, await signIn("admin"));
-    await user.click(await screen.findByLabelText("Scan uploads for malware"));
+    await user.click(await button("Documents and answers"));
+    await user.click(screen.getByLabelText("Scan uploads for malware"));
     await user.click(await button("Save"));
     await user.click(await button("Yes, scan existing files"));
     await screen.findByText("Saved.");
@@ -162,9 +163,10 @@ describe("settings", () => {
   });
   it("allows OpenAI text recognition only without the removal of personal data", async () => {
     const user = show(<SettingsPage />, await signIn("admin"));
+    await user.click(await button("Documents and answers"));
     const option = (await screen.findByRole("option", { name: /OpenAI vision/ })) as HTMLOptionElement;
     expect(option.disabled).toBe(true);
-    await user.click(screen.getByLabelText(/Remove personal data before/));
+    await user.click(screen.getByLabelText(/Remove personal data before/, { selector: "input" }));
     expect(option.disabled).toBe(false);
   });
 });

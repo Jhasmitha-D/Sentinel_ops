@@ -16,7 +16,9 @@ async function signIn(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("demo-password-2027");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/workspace$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.waitForLoadState("networkidle"); // Leaving while the dashboard loads would cut its requests off.
+  await page.goto("/workspace");
 }
 async function ask(page: Page, text: string) {
   await page.getByRole("textbox").fill(text);
@@ -55,7 +57,7 @@ test("Organisation-wide Admin: completes the setup and publishes a document", as
 
 test("Viewer: gets an answer with its source", async ({ page }) => {
   await signIn(page, "viewer@acme.example");
-  await expect(menu(page)).toHaveText(["Workspace", "Documents", "Account"]);
+  await expect(menu(page)).toHaveText(["Dashboard", "Workspace", "Documents", "Account"]);
   await ask(page, `What is the ${word} allowance?`);
   await expect(page.getByTestId("answer")).toContainText("nine days");
   await expect(page.getByText(`Notes ${word}, version 1`)).toBeVisible();
@@ -74,7 +76,7 @@ test("Analyst: confirms an incident and reads the audit log", async ({ page }) =
 
 test("Department Admin: sees only the department's actions", async ({ page }) => {
   await signIn(page, "hr-admin@acme.example");
-  await expect(menu(page)).toHaveText(["Workspace", "Documents", "Incidents", "Audit log", "Account"]);
+  await expect(menu(page)).toHaveText(["Dashboard", "Workspace", "Documents", "Incidents", "Audit log", "Account"]);
   await page.getByRole("link", { name: "Documents" }).click();
   await expect(page.getByRole("row", { name: new RegExp(word) })).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete permanently" })).toHaveCount(0);
@@ -126,10 +128,12 @@ for (const [name, code] of [["हिन्दी", "hi"], ["தமிழ்", "t
     await page.getByLabel("Email").or(page.locator("input[type=email]")).first().fill("admin@acme.example");
     await page.locator("input[type=password]").fill("demo-password-2027");
     await page.locator("button.btn-primary").click();
-    await expect(page).toHaveURL(/\/workspace$/);
-    await page.locator("header select").selectOption(name);
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.waitForLoadState("networkidle"); // Leaving while the dashboard loads would cut its requests off.
+    await page.goto("/workspace");
+    await page.locator("aside select").selectOption(name);
     await ask(page, word);
-    for (const path of ["/documents", "/incidents", "/security", "/account", ...["users", "departments", "categories", "contacts", "settings", "usage", "access-requests", "export"].map((p) => `/organisation/${p}`)]) {
+    for (const path of ["/dashboard", "/documents", "/incidents", "/security", "/account", ...["users", "departments", "categories", "contacts", "settings", "usage", "access-requests", "export"].map((p) => `/organisation/${p}`)]) {
       await page.goto(path);
       await expect(page.locator("h1")).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("lang", code);

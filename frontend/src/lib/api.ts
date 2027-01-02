@@ -1,3 +1,4 @@
+import { track } from "@/lib/status";
 import type * as T from "@/types/api";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -17,15 +18,15 @@ function csrfToken() {
 
 async function send(path: string, method: string, body?: unknown) {
   // The server's first response of any kind sets the cookie, so a change with no cookie yet asks for one.
-  if (method !== "GET" && !csrfToken()) await fetch(`${API_URL}/health`, { credentials: "include", cache: "no-store" });
+  if (method !== "GET" && !csrfToken()) await (await track(() => fetch(`${API_URL}/health`, { credentials: "include", cache: "no-store" }))).text(); // Read to the end, or the connection stays open.
   const headers: Record<string, string> = {};
   const isForm = body instanceof FormData;
   if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["X-CSRF-Token"] = decodeURIComponent(csrfToken());
-  return fetch(`${API_URL}${path}`, {
+  return track(() => fetch(`${API_URL}${path}`, {
     method, headers, credentials: "include", cache: "no-store",
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-  });
+  }));
 }
 
 // Requests that fail together share one refresh, because a refresh may replace the session cookie.

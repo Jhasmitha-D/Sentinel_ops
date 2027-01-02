@@ -28,7 +28,7 @@ jobs:
           allowed+='|backend/app/(core|core/providers|db|guardrails|guardrails/patterns|playbooks|toolbox|services|worker|api|api/routes|api/schemas)/[a-z0-9_]+\.py'
           allowed+='|backend/migrations/.+|backend/scripts/[a-z0-9_]+\.py|backend/tests/.+'
           allowed+='|frontend/(Dockerfile|\.dockerignore|package(-lock)?\.json|tsconfig\.json|[a-z]+\.config\.(ts|mjs))'
-          allowed+='|frontend/src/app/([a-z0-9-]+/)*(page|layout)\.tsx|frontend/src/app/(globals\.css|icon\.svg)'
+          allowed+='|frontend/src/app/([a-z0-9-]+/)*(page|layout)\.tsx|frontend/src/app/(globals\.css|palette\.css|icon\.svg|error\.tsx|not-found\.tsx)'
           allowed+='|frontend/src/components/[A-Z][A-Za-z]+\.tsx'
           allowed+='|frontend/src/(lib|types)/[A-Za-z0-9]+\.tsx?|frontend/src/locales/[a-z]{2}\.json'
           allowed+='|frontend/tests/.+)$'

@@ -4,8 +4,10 @@ import { useState, type FormEvent } from "react";
 import { Dialog } from "@/components/Dialog";
 import { SelectField, TextField } from "@/components/Field";
 import { FileField, fileProblem } from "@/components/FileField";
-import { Notice } from "@/components/Notice";
+import { Icon } from "@/components/Icon";
+import { Problem } from "@/components/Problem";
 import { documents } from "@/lib/api";
+import { Told } from "@/lib/errors";
 import { useI18n } from "@/lib/i18n";
 import { isWideAdmin, useSession } from "@/lib/session";
 import { useAction } from "@/lib/useAction";
@@ -23,7 +25,7 @@ export function UploadDialog({ categories, onClose, onDone }: { categories: Cate
     e.preventDefault();
     if (!file) return;
     const problem = fileProblem(file);
-    if (problem) { setError(t(problem)); return; }
+    if (problem) { setError(new Told("file", t(problem))); return; }
     const department_id = values.department_id === "wide" ? null : values.department_id;
     if (await run(() => documents.upload({ ...values, department_id, file }))) onDone();
   };
@@ -44,10 +46,10 @@ export function UploadDialog({ categories, onClose, onDone }: { categories: Cate
           {[1, 2, 3].map((n) => <option key={n}>{n}</option>)}
         </SelectField>
         <FileField onPick={setFile} />
-        <Notice kind="error">{error}</Notice>
+        <Problem error={error} />
         <div className="flex justify-end gap-2">
           <button type="button" className="btn" onClick={onClose}>{t("common.cancel")}</button>
-          <button className="btn btn-primary" disabled={busy}>{t("documents.upload")}</button>
+          <button className="btn btn-primary" aria-busy={busy} disabled={busy}>{!busy && <Icon name="upload" />}{t("documents.upload")}</button>
         </div>
       </form>
     </Dialog>

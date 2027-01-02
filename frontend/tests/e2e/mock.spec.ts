@@ -9,7 +9,7 @@ const menu = (page: import("@playwright/test").Page) => page.getByRole("navigati
 
 test("Viewer: asks a question, sees permitted documents only", async ({ page }) => {
   await signIn(page, "viewer");
-  await expect(menu(page)).toHaveText(["Workspace", "Documents", "Account"]);
+  await expect(menu(page)).toHaveText(["Dashboard", "Workspace", "Documents", "Account"]);
   await page.getByRole("textbox").fill("How much leave do I get?");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("answer")).toContainText("How much leave");
@@ -66,7 +66,8 @@ test("Organisation-wide Admin: invites, sets grants, approves access and sees ol
   await page.getByRole("link", { name: "Usage" }).click();
   await expect(page.getByText("The monthly cap is reached.")).toBeVisible();
   await page.getByRole("link", { name: "Documents" }).click();
-  await page.getByRole("row", { name: /Acme leave policy/ }).getByRole("button", { name: "Version history" }).click();
+  await page.getByRole("row", { name: /Acme leave policy/ }).getByRole("button", { name: /More actions/ }).click();
+  await page.getByRole("button", { name: "Version history" }).click();
   await expect(page.getByRole("dialog").getByText("Version 1")).toBeVisible();
 });
 
@@ -109,6 +110,7 @@ test("The first Admin finishes the setup before AI is available", async ({ page 
   await page.getByRole("button", { name: "Change AI mode" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Change AI mode" }).click();
   await expect(page.getByText("Current mode: Paid: OpenAI")).toBeVisible();
+  await page.getByRole("button", { name: "Set the time zone" }).click();
   await page.getByLabel("Time zone").selectOption("Asia/Kolkata");
   await page.getByLabel("Security team emails").fill("sec@globex.test");
   await page.getByRole("button", { name: "Save" }).click();
@@ -137,6 +139,77 @@ test("The session is refreshed quietly and ends at the login page", async ({ pag
   await expect(page).toHaveURL(/\/login$/);
 });
 
+test("The dashboard shows what needs attention and passes a question on", async ({ page }) => {
+  await signIn(page, "admin");
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("link", { name: /1 Open incidents/ })).toBeVisible();
+  await expect(page.getByText("Documents on hold: 1")).toBeVisible();
+  await page.getByRole("textbox").fill("How much leave?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page).toHaveURL(/\/workspace$/); // The question is not in the address.
+  await expect(page.getByTestId("answer")).toContainText("How much leave?");
+  await expect(page.getByTestId("answer")).toHaveCount(1);
+});
+
+test("The side panel closes to icons, stays closed, and slides over the page on a phone", async ({ page }) => {
+  await signIn(page, "viewer");
+  await page.getByRole("button", { name: "Close the panel" }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Open the panel" })).toBeVisible();
+  await page.getByRole("link", { name: "Documents" }).click();
+  await expect(page).toHaveURL(/\/documents$/);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.getByRole("link", { name: "Account" })).toBeHidden();
+  await page.getByRole("button", { name: "Open the panel" }).click();
+  await page.getByRole("link", { name: "Account" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole("link", { name: "Account" })).toBeHidden();
+});
+
+test("Each kind of failure has its own design, and a retry brings the page back", async ({ page }) => {
+  await signIn(page, "analyst");
+  const list = "**/api/incidents?*";
+  for (const [status, kind] of [[403, "forbidden"], [404, "missing"], [409, "conflict"], [422, "input"], [429, "limit"], [500, "server"]] as const) {
+    await page.route(list, (route) => route.fulfill({ status, json: { detail: "x" }, headers: { "Access-Control-Allow-Origin": "http://localhost:3000", "Access-Control-Allow-Credentials": "true" } }));
+    await page.goto("/incidents");
+    await expect(page.locator(`[data-problem=${kind}]`)).toBeVisible();
+    await page.unroute(list);
+  }
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Phishing email reported by two people")).toBeVisible();
+});
+
+test("A lost connection is announced and ends by itself", async ({ page, context }) => {
+  await signIn(page, "viewer");
+  await context.setOffline(true);
+  await expect(page.getByText("You are offline. Trying to reconnect.")).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByText("You are offline. Trying to reconnect.")).toHaveCount(0);
+  await expect(page.getByText("Connected again.")).toBeVisible();
+});
+
+test("A wrong value in a hidden settings section opens that section", async ({ page }) => {
+  await signIn(page, "admin");
+  await page.goto("/organisation/settings");
+  await page.getByRole("button", { name: "Chats and logs" }).click();
+  await page.getByLabel("Days to keep chats").fill("0");
+  await page.getByRole("button", { name: "General" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByLabel("Days to keep chats")).toBeVisible();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByText("No changes")).toBeVisible();
+});
+
+test("A session that ends while in use is explained at sign-in", async ({ page }) => {
+  await signIn(page, "viewer");
+  await expect(page.getByRole("textbox")).toBeVisible();
+  await post(page, "/__test/reset");
+  await page.context().clearCookies();
+  await page.getByRole("link", { name: "Documents" }).click();
+  await expect(page.getByText("Your session has ended. Sign in again.")).toBeVisible();
+});
+
 test("No answer text is on the page before the checks finish", async ({ page }) => {
   await signIn(page, "viewer");
   await post(page, "/__test/delay", { ms: 400 });
@@ -156,7 +229,7 @@ for (const [name, code, send, menuItem] of [["English", "en", "Send", "Documents
     await page.getByRole("button", { name: send }).click();
     await expect(page.getByTestId("answer")).toContainText(`[${code}]`);
     await page.getByRole("link", { name: menuItem }).click();
-    for (const path of ["/workspace", "/documents", "/incidents", "/security", "/account", ...["users", "departments", "categories", "contacts", "settings", "usage", "access-requests", "export"].map((p) => `/organisation/${p}`)]) {
+    for (const path of ["/dashboard", "/workspace", "/documents", "/incidents", "/security", "/account", ...["users", "departments", "categories", "contacts", "settings", "usage", "access-requests", "export"].map((p) => `/organisation/${p}`)]) {
       await page.goto(path);
       await expect(page.locator("h1")).toBeVisible();
       // The choice is saved on the account, so it also holds after a reload.

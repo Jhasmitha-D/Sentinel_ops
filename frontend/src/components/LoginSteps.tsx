@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { MfaSetup } from "@/components/MfaSetup";
 import { MfaVerify } from "@/components/MfaVerify";
-import { Notice } from "@/components/Notice";
+import { Problem } from "@/components/Problem";
 import { ApiError, auth } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useAction } from "@/lib/useAction";
@@ -24,18 +24,18 @@ export function LoginSteps({ result, onResult, choose, children }: Props) {
   const router = useRouter();
   const { busy, error, setError, run } = useAction();
   const [finished, setFinished] = useState(false);
-  const enter = () => { setFinished(true); router.replace("/workspace"); };
+  const enter = () => { setFinished(true); router.replace("/dashboard"); };
   const next = (r: LoginResult) => { if (r.status === "ok") enter(); else onResult(r); };
   const signedIn = result?.status === "ok";
-  useEffect(() => { if (signedIn) router.replace("/workspace"); }, [signedIn, router]);
+  useEffect(() => { if (signedIn) router.replace("/dashboard"); }, [signedIn, router]);
 
-  if (finished || signedIn) return <p className="text-sm">{t("common.loading")}</p>;
+  if (finished || signedIn) return <p role="status" className="flex items-center gap-2"><i className="spinner" />{t("common.loading")}</p>;
   if (result?.status === "choose_organisation") {
     return (
       <div className="space-y-4">
         <h1 className="text-xl">{t("login.choose")}</h1>
         <p className="text-sm">{t("login.chooseHelp")}</p>
-        <Notice kind="error">{error}</Notice>
+        <Problem error={error} />
         {result.organisations.map((o) => (
           <button key={o.tenant_id} type="button" className="btn w-full" disabled={busy} onClick={() => run(async () => next(await choose(o.tenant_id, result.challenge)))}>{o.name}</button>
         ))}
