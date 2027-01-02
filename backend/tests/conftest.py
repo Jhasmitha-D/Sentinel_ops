@@ -29,10 +29,6 @@ os.environ.update(
     GEMINI_API_KEY="",
 )
 
-import importlib.util
-import sys
-import types
-
 import pytest
 import pytest_asyncio
 from alembic import command
@@ -72,74 +68,6 @@ from app.db.models import (
 )
 from app.db.session import get_engine, identity_session, system_session, tenant_session
 from app.services.identity import SESSION_ABSOLUTE, SESSION_IDLE, load_auth_context
-
-
-def _stand_ins() -> None:
-    """Simple stand-ins for Thread 2's modules, used only while those are not merged."""
-    import re
-
-    def module(name: str, **members) -> None:
-        if importlib.util.find_spec(name) is None:
-            sys.modules[name] = types.ModuleType(name)
-            sys.modules[name].__dict__.update(members)
-
-    @dataclass(frozen=True)
-    class OutputPolicy:
-        redaction_types: frozenset
-        approved_contacts: frozenset
-
-    def sanitize_model_output(text, tenant_id, policy=None):
-        keep = policy.approved_contacts if policy else frozenset()
-        clean = re.sub(
-            r"[\w.+-]+@[\w-]+\.[\w.]+", lambda m: m[0] if m[0] in keep else "[REDACTED-EMAIL]", text
-        )
-        return clean, clean != text
-
-    files: dict[str, bytes] = {}
-
-    class FileNotStored(Exception):
-        pass
-
-    async def save(key, data):
-        files[key] = data
-
-    async def read(key):
-        if key not in files:
-            raise FileNotStored(key)
-        return files[key]
-
-    async def remove(key):
-        files.pop(key, None)
-
-    async def get_spend_summary(db, tenant_id=None):
-        if tenant_id is None:
-            return {"cap_usd": 25, "used_usd": 0, "organisations": []}
-        return {
-            "month_used_usd": 0,
-            "month_limit_usd": 5,
-            "state": "ok",
-            "reason": None,
-            "platform_cap_reached": False,
-            "daily": [],
-            "reindex": None,
-        }
-
-    if importlib.util.find_spec("app.guardrails") is None:
-        sys.modules["app.guardrails"] = types.ModuleType("app.guardrails")
-        sys.modules["app.guardrails"].__path__ = []
-    module(
-        "app.guardrails.output_guard", OutputPolicy=OutputPolicy, sanitize_model_output=sanitize_model_output
-    )
-    module("app.services.storage", FileNotStored=FileNotStored, save=save, read=read, delete=remove)
-    module("app.services.spend", get_spend_summary=get_spend_summary)
-    import app.services as services
-
-    for name in ("storage", "spend"):
-        if f"app.services.{name}" in sys.modules:
-            setattr(services, name, sys.modules[f"app.services.{name}"])
-
-
-_stand_ins()
 
 PASSWORD = "correct horse battery"
 PASSWORD_HASH = hash_password(PASSWORD)

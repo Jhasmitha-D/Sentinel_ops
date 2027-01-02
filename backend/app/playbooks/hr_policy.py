@@ -1,4 +1,4 @@
-from app.playbooks.base import Playbook
+from app.playbooks.base import NOT_FOUND, Playbook
 
 PLAYBOOK = Playbook(
     name="hr_policy",
@@ -8,7 +8,8 @@ PLAYBOOK = Playbook(
     instructions=(
         "Search the documents before answering.",
         "Answer only from the HR documents the search returns. Do not use general knowledge.",
-        "If the documents do not contain the answer, say that no relevant document was found.",
+        "Name the title of each document the answer comes from.",
+        f"If the documents do not contain the answer, reply only with {NOT_FOUND}.",
     ),
     refusal_rules=(
         "Do not give legal advice. Suggest the HR team or a lawyer for legal questions.",

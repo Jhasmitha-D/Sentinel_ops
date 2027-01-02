@@ -47,7 +47,7 @@ async def run(context: ToolContext, arguments: SpendArguments) -> dict[str, Any]
     if not auth.all_departments:
         query = query.where(CloudCost.department_id.in_(list(auth.departments)))
     if arguments.service:
-        query = query.where(func.lower(CloudCost.service) == arguments.service.lower())
+        query = query.where(CloudCost.service.icontains(arguments.service.strip(), autoescape=True))
     rows = (await context.db.execute(query)).all()
     totals: dict[str, float] = {}
     for row in rows:
@@ -75,7 +75,7 @@ TOOL = Tool(
         "properties": {
             "start_date": {"type": "string", "format": "date", "description": "First day, YYYY-MM-DD."},
             "end_date": {"type": "string", "format": "date", "description": "Last day, YYYY-MM-DD."},
-            "service": {"type": "string", "description": "Optional exact service name."},
+            "service": {"type": "string", "description": "Optional service name, or part of it, such as storage."},
             "group_by": {"type": "string", "enum": ["service", "resource_group", "department", "month"]},
         },
         "required": ["start_date", "end_date"],

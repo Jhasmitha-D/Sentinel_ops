@@ -259,7 +259,9 @@ async def _daily_rows(db: AsyncSession, tenant_id: uuid.UUID, settings: TenantSe
             found = await db.execute(query.where(User.tenant_id == tenant_id, User.id.in_(ids)))
             emails = dict(found.all())
     rows = []
-    for department_id, name in departments:
+    # People without a primary department, such as the first Admin, share a limit of their own.
+    without = [(None, None)] if any(key[0] is None for key in used) else []
+    for department_id, name in [*departments, *without]:
         keys = [key for key in used if key[0] == department_id] or (
             [] if per_user else [(department_id, None)]
         )
@@ -267,7 +269,7 @@ async def _daily_rows(db: AsyncSession, tenant_id: uuid.UUID, settings: TenantSe
             amount = used.get(key, Decimal(0))
             rows.append(
                 {
-                    "department_id": str(department_id),
+                    "department_id": str(department_id) if department_id else None,
                     "department_name": name,
                     "user_email": emails.get(key[1]) if key[1] else None,
                     "used_usd": float(amount),

@@ -88,8 +88,8 @@ async def test_retries_are_limited_and_errors_are_clear():
     assert (await provider.embed("m", ["a"], "query", 2)).input_tokens == 3
     seen = []
     with pytest.raises(ProviderQuotaError):
-        await openai((429, {}), (429, {}), (429, {}), seen=seen).embed("m", ["a"], "query", 2)
-    assert len(seen) == 3
+        await openai(*[(429, {})] * 4, seen=seen).embed("m", ["a"], "query", 2)
+    assert len(seen) == 4
     with pytest.raises(ProviderQuotaError):
         await openai((429, {"error": {"code": "insufficient_quota"}})).embed("m", ["a"], "query", 2)
     with pytest.raises(ProviderError) as refused:
@@ -152,6 +152,22 @@ async def test_gemini_embeddings_mark_queries_and_documents():
     await provider.embed("m", ["x"], "document", 768)
     texts = [json.loads(r.content)["requests"][0]["content"]["parts"][0]["text"] for r in seen]
     assert texts == ["task: search result | query: x", "title: none | text: x"]
+
+
+async def test_lm_studio_names_the_task_for_nomic_models_only():
+    seen = []
+    body = {"data": [{"index": 0, "embedding": [1.0] + [0.0] * 767}]}
+    provider = LMStudioProvider(
+        "http://localhost:1234/v1", "development", transport=transport(*[(200, body)] * 3, seen=seen)
+    )
+    await provider.embed("text-embedding-nomic-embed-text-v1.5", ["x"], "query", 768)
+    await provider.embed("text-embedding-nomic-embed-text-v1.5", ["x"], "document", 768)
+    await provider.embed("other", ["x"], "query", 768)
+    assert [json.loads(r.content)["input"] for r in seen] == [
+        ["search_query: x"],
+        ["search_document: x"],
+        ["x"],
+    ]
 
 
 async def test_lm_studio_works_in_development_only():

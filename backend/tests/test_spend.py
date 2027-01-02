@@ -262,16 +262,20 @@ async def test_spend_summary(make_org, analyst, org):
     assert (summary["state"], summary["platform_cap_reached"], summary["reindex"]) == ("ok", False, None)
     rows = {row["department_name"]: (row["used_usd"], row["state"]) for row in summary["daily"]}
     assert rows == {"Finance": (0, "ok"), "HR": (0.85, "low_cost"), "IT": (0, "ok")}
+    await spent(org, "0.1", None)
+    async with system_session(org.id) as db:
+        last = (await spend.get_spend_summary(db, org.id))["daily"][-1]
+    assert (last["department_id"], last["department_name"], last["used_usd"]) == (None, None, 0.1)
     await org.set(spend_mode="department_user", monthly_cap_usd=Decimal("0.5"))
     async with system_session(org.id) as db:
         summary = await spend.get_spend_summary(db, org.id)
     assert summary["state"] == "blocked"
     assert "organisation" in summary["reason"]
-    assert [row["user_email"] for row in summary["daily"]] == [analyst.email]
+    assert [row["user_email"] for row in summary["daily"]] == [analyst.email, None]
 
     other = await make_org("Zed")
     await spent(other, "2")
     async with identity_session() as db:
         platform = await spend.get_spend_summary(db)
-    assert (platform["cap_usd"], platform["used_usd"]) == (25, 2.85)
-    assert [(o["name"], o["used_usd"]) for o in platform["organisations"]] == [("Acme", 0.85), ("Zed", 2)]
+    assert (platform["cap_usd"], platform["used_usd"]) == (25, 2.95)
+    assert [(o["name"], o["used_usd"]) for o in platform["organisations"]] == [("Acme", 0.95), ("Zed", 2)]

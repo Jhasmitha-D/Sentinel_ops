@@ -54,7 +54,9 @@ class LMStudioProvider(HttpProvider):
         )
 
     async def embed(self, model: str, texts: Sequence[str], kind: EmbedKind, size: int) -> EmbedResult:
-        body = await self._post("/embeddings", {"model": model, "input": list(texts)})
+        # Nomic's models are trained with these task names and find the wrong passages without them.
+        prefix = f"search_{kind}: " if "nomic" in model.lower() else ""
+        body = await self._post("/embeddings", {"model": model, "input": [prefix + text for text in texts]})
         vectors = [row["embedding"] for row in sorted(body.get("data") or [], key=lambda row: row["index"])]
         tokens = int((body.get("usage") or {}).get("total_tokens") or 0)
         return EmbedResult(check_vectors(self.name, vectors, len(texts), size), tokens)

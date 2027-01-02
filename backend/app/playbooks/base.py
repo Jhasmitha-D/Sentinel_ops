@@ -2,6 +2,9 @@
 
 from dataclasses import dataclass
 
+# The model replies with this when the documents hold no answer; the server puts its own message in its place.
+NOT_FOUND = "NOT_FOUND"
+
 
 @dataclass(frozen=True)
 class Playbook:

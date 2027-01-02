@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     chat_max_output_tokens: int = Field(4000, ge=256, le=32000)
     reasoning_effort: str = "low"
     provider_timeout_seconds: float = 60
+    # After this the stronger model is given up and the lighter one answers.
+    strong_model_timeout_seconds: float = 25
     # Cosine similarity below these values counts as not relevant. Each model has its own scale.
     similarity_openai: float = 0.25
     similarity_gemini: float = 0.50

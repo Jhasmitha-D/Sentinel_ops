@@ -1,9 +1,12 @@
 """The single way to reach an AI provider: routing, redaction, spend control and usage records."""
 
+import asyncio
+import logging
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 import regex
@@ -18,12 +21,18 @@ from app.guardrails.patterns import fold
 from app.services import spend
 from app.services.organisation import TenantSettings, load_output_policy, load_tenant_settings
 
+logger = logging.getLogger(__name__)
+
 PURPOSES = {"question", "ingestion", "reindex"}
 EMBED_BATCH = 64
 
 
 class AINotReadyError(Exception):
     """The organisation has not finished the setup that AI features need."""
+
+
+class _StrongModelError(Exception):
+    """The stronger model failed and the lighter one of the same provider can answer instead."""
 
 
 @dataclass
@@ -86,6 +95,8 @@ class ModelGateway:
     def __init__(self, settings: Settings | None = None, providers: dict[str, Any] | None = None):
         self.settings = settings or get_settings()
         self._providers = dict(providers or {})
+        # A gateway serves one question, so later rounds do not wait for a failing model again.
+        self._strong_failed = False
 
     def _provider(self, name: str):
         if name not in self._providers:
@@ -169,15 +180,48 @@ class ModelGateway:
         max_output: int | None = None,
     ) -> GatewayResponse:
         tenant, provider, policy = await self._context(tenant_id)
-        adapter = self._provider(provider)
         safe = self._redact_messages(messages, policy)
         max_output = max_output or self.settings.chat_max_output_tokens
         size = _max_tokens(str(safe), str(tools or ""))
-        slots = ["strong", "low"] if slot == "strong" else ["low"]
+        slots = ["strong", "low"] if slot == "strong" and not self._strong_failed else ["low"]
         models = [catalog.chat_model(self.settings, provider, s) for s in slots]
         options = [
             spend.Option(m, catalog.cost(self.settings, provider, m, size, max_output)) for m in models
         ]
+        attempt = partial(
+            self._attempt,
+            tenant_id,
+            department_id,
+            user_id,
+            tenant,
+            provider,
+            purpose,
+            safe,
+            tools,
+            tool_choice,
+            max_output,
+        )
+        try:
+            return await attempt(options)
+        except _StrongModelError as exc:
+            logger.warning("The stronger model failed, using the lighter one: %s", exc.__cause__)
+            self._strong_failed = True
+        return await attempt(options[1:])
+
+    async def _attempt(
+        self,
+        tenant_id: uuid.UUID,
+        department_id: uuid.UUID | None,
+        user_id: uuid.UUID | None,
+        tenant: TenantSettings,
+        provider: str,
+        purpose: str,
+        messages: list[dict],
+        tools: list[dict] | None,
+        tool_choice: ToolChoice,
+        max_output: int,
+        options: list[spend.Option],
+    ) -> GatewayResponse:
         reservation = await spend.reserve(
             tenant_id=tenant_id,
             settings=tenant,
@@ -188,16 +232,33 @@ class ModelGateway:
             user_id=user_id,
         )
         model = reservation.option.model
-        result = await self._run(
-            reservation,
-            adapter.chat(model, safe, tools, tool_choice, max_output),
-            lambda r: (
-                catalog.cost(self.settings, provider, model, r.input_tokens, r.output_tokens),
-                r.input_tokens,
-                r.output_tokens,
-            ),
-        )
+        adapter = self._provider(provider)
+        call = adapter.chat(model, messages, tools, tool_choice, max_output)
+        # A local server runs both models on one machine, so its stronger model gets no replacement.
+        replaceable = len(options) > 1 and model == options[0].model != options[1].model
+        replaceable = replaceable and provider != "lm_studio"
+        try:
+            result = await self._run(
+                reservation,
+                self._limited(call) if replaceable else call,
+                lambda r: (
+                    catalog.cost(self.settings, provider, model, r.input_tokens, r.output_tokens),
+                    r.input_tokens,
+                    r.output_tokens,
+                ),
+            )
+        except ProviderError as exc:
+            if replaceable:
+                raise _StrongModelError from exc
+            raise
         return GatewayResponse(result.content, model, result.tool_calls, result.provider_state)
+
+    async def _limited(self, call):
+        """An overloaded model may not answer for a long time, so the stronger one gets a shorter limit."""
+        try:
+            return await asyncio.wait_for(call, self.settings.strong_model_timeout_seconds)
+        except TimeoutError as exc:
+            raise ProviderError("the stronger model did not answer in time", maybe_billed=True) from exc
 
     async def chat_completion(
         self,

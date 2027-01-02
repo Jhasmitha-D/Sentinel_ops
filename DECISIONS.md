@@ -69,7 +69,7 @@ records its defaults, the additions it needed, and the choices made where it lef
 | --- | --- |
 | Opening an old version's file | `GET /api/documents/{id}/versions/{version}/file`, organisation-wide Admin only; every opening is logged |
 | Confirming a removal | `DELETE` on a document takes `?confirm=true` |
-| Continuing a stored chat | With history on, the first stream event is `conversation` with its id; `GET /api/chat/conversations/{id}` returns the messages |
+| Continuing a stored chat | With history on, a `conversation` event with the id comes just before `answer`, once the turn is stored; `GET /api/chat/conversations/{id}` returns the messages |
 
 - **Models** (official documentation, 1 January 2027): OpenAI `gpt-6-luna` (low cost), `gpt-6.2-sol` (stronger)
   and `text-embedding-3-small` (1536 values); Gemini `gemini-3.5-flash-lite`, `gemini-3.8-flash` and
@@ -89,6 +89,32 @@ records its defaults, the additions it needed, and the choices made where it lef
   document" message and drops the model's text.
 - **HR and IT playbooks** search only documents whose category is mapped to that playbook.
 - **Infected uploads** are deleted from storage. The row stays, so the Admin sees the reason.
-- **Similarity thresholds** are settings per provider. The defaults are estimates and need checking against real
-  documents.
+- **Similarity thresholds** are settings per provider. The Gemini value (0.50) was checked with real embeddings on
+  demo documents: right passages scored 0.52 to 0.82 and unrelated ones up to 0.69, so no threshold separates them.
+  The model therefore judges the passages and replies NOT_FOUND when none answers, and the server then shows its own
+  message without sources. The OpenAI and LM Studio values are still estimates.
+- **Sources** list the documents the answer names. If it names none, every passage the model read is listed. The proof
+  always covers every passage.
+- **Busy models.** If the stronger model fails or takes over 25 seconds, the same provider's lighter model answers.
+  The provider itself never changes, and each attempt is reserved and recorded as spending. LM Studio is excluded.
+- **Travel and expense questions** ("what can I spend on a hotel?") go to the policy documents, not to cloud spending.
 - **AI_PROVIDER_FAKE** gives fixed offline answers for end-to-end and load tests. Production refuses to start with it.
+
+## Interface
+
+Asked for by Dev on 2 January 2027.
+
+- **Colours** are defined only in `frontend/src/app/palette.css`, built from one main teal by Dev's rules. Tailwind's own
+  colours are switched off, so a colour outside the palette does not work. The accent marks the one main button.
+- **Errors** each have a kind (connection, session, no access, not found, conflict, entry, file, limit, blocked, our
+  fault) with its own icon, colours and title. They are all shown by `Problem.tsx`.
+- **Status** is always visible: a bar while requests run, a banner while the server is away, a confirmation after a change.
+- **Dashboard** is the first page after sign-in. It asks only for what the role may see and loads again when the window
+  gets the focus. It does not poll, because that would keep an unattended session alive.
+- **File list in CI** also allows `palette.css`, `error.tsx` and `not-found.tsx`.
+
+## Accepted security findings
+
+- **CVE-2026-137940 in Pillow 13.0.0**, accepted by Dev on 1 January 2027. No fixed version exists. It can crash
+  programs that use Pillow's `ImageMath`, which neither the app nor its PDF and OCR libraries use. When a fixed
+  Pillow is released, upgrade and remove the exception from the CI dependency scan.
