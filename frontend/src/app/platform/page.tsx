@@ -1,7 +1,7 @@
 "use client";
 
 import { StatTile } from "@/components/StatTile";
-import { RowMenu } from "@/components/RowMenu";
+import { RowAction, RowMenu } from "@/components/RowMenu";
 import { PageHeader } from "@/components/PageHeader";
 import { Meter } from "@/components/Meter";
 import { Icon } from "@/components/Icon";
@@ -56,9 +56,9 @@ export default function PlatformPage() {
                 <Link className="btn no-underline hover:no-underline" href={`/platform/organisation?id=${encodeURIComponent(org.id)}&name=${encodeURIComponent(org.name)}`}>{t("platform.open")}</Link>
                 <RowMenu name={org.name}>
                   {org.status === "suspended"
-                    ? <button type="button" className="menu-item" disabled={busy} onClick={() => run(async () => { await platform.updateOrganisation(org.id, { status: "active" }); notify(t("toast.updated", { name: org.name })); await list.reload(); })}><Icon name="check" />{t("platform.activate")}</button>
-                    : <button type="button" className="menu-item" onClick={() => setOpen({ kind: "suspend", org })}><Icon name="lock" />{t("platform.suspend")}</button>}
-                  <button type="button" className="menu-item text-danger" onClick={() => setOpen({ kind: "offboard", org })}><Icon name="power" />{t("platform.offboard")}</button>
+                    ? <RowAction icon="check" label={t("platform.activate")} disabled={busy} onClick={() => run(async () => { await platform.updateOrganisation(org.id, { status: "active" }); notify(t("toast.updated", { name: org.name })); await list.reload(); })} />
+                    : <RowAction icon="lock" label={t("platform.suspend")} onClick={() => setOpen({ kind: "suspend", org })} />}
+                  <RowAction icon="power" danger label={t("platform.offboard")} onClick={() => setOpen({ kind: "offboard", org })} />
                 </RowMenu>
               </div>
             )}

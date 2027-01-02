@@ -1,6 +1,6 @@
 "use client";
 
-import { RowMenu } from "@/components/RowMenu";
+import { RowAction, RowMenu } from "@/components/RowMenu";
 import { PageHeader } from "@/components/PageHeader";
 import { IconButton } from "@/components/IconButton";
 import { Icon } from "@/components/Icon";
@@ -57,10 +57,10 @@ export default function UsersPage() {
                 <div className="flex gap-1">
                   <IconButton icon="pencil" label={t("users.changeAccess")} onClick={() => setOpen({ kind: "access", user: u })} />
                   <RowMenu name={u.email}>
-                    {u.status === "active" && <button type="button" className="menu-item" disabled={busy} onClick={() => act(() => organisation.resetUser(u.id), t("users.resetSent", { email: u.email }))}><Icon name="mail" />{t("users.reset")}</button>}
+                    {u.status === "active" && <RowAction icon="mail" label={t("users.reset")} disabled={busy} onClick={() => act(() => organisation.resetUser(u.id), t("users.resetSent", { email: u.email }))} />}
                     {u.status === "disabled"
-                      ? <button type="button" className="menu-item" disabled={busy} onClick={() => act(() => organisation.updateUser(u.id, { status: "active" }), t("toast.updated", { name: u.email }))}><Icon name="check" />{t("users.enable")}</button>
-                      : <button type="button" className="menu-item text-danger" onClick={() => setOpen({ kind: "disable", user: u })}><Icon name="power" />{t("users.disable")}</button>}
+                      ? <RowAction icon="check" label={t("users.enable")} disabled={busy} onClick={() => act(() => organisation.updateUser(u.id, { status: "active" }), t("toast.updated", { name: u.email }))} />
+                      : <RowAction icon="power" danger label={t("users.disable")} onClick={() => setOpen({ kind: "disable", user: u })} />}
                   </RowMenu>
                 </div>
               )}

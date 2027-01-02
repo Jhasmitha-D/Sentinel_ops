@@ -9,7 +9,7 @@ import { NewVersionDialog } from "@/components/NewVersionDialog";
 import { Notice } from "@/components/Notice";
 import { PageHeader } from "@/components/PageHeader";
 import { PagedTable } from "@/components/PagedTable";
-import { RowMenu } from "@/components/RowMenu";
+import { RowAction, RowMenu } from "@/components/RowMenu";
 import { UploadDialog } from "@/components/UploadDialog";
 import { VersionsDialog } from "@/components/VersionsDialog";
 import { documents, organisation } from "@/lib/api";
@@ -87,15 +87,15 @@ export default function DocumentsPage() {
             {isAdmin(me) && (
               <td>
                 {(wide || (mayManageDocument(me, d.department_id) && d.status !== "archived")) && (
-                  <RowMenu name={d.title}>
+                  <RowMenu many name={d.title}>
                     {mayManageDocument(me, d.department_id) && d.status !== "archived" && (
                       <>
-                        <button type="button" className="menu-item" onClick={() => setOpen({ kind: "version", item: d })}><Icon name="upload" />{t("documents.newVersion")}</button>
-                        <button type="button" className="menu-item" onClick={() => setOpen({ kind: "archive", item: d })}><Icon name="archive" />{t("documents.archive")}</button>
+                        <RowAction icon="upload" label={t("documents.newVersion")} onClick={() => setOpen({ kind: "version", item: d })} />
+                        <RowAction icon="archive" label={t("documents.archive")} onClick={() => setOpen({ kind: "archive", item: d })} />
                       </>
                     )}
-                    {wide && <button type="button" className="menu-item" onClick={() => setOpen({ kind: "history", item: d })}><Icon name="history" />{t("documents.versions")}</button>}
-                    {wide && <button type="button" className="menu-item text-danger" onClick={() => setOpen({ kind: "remove", item: d })}><Icon name="trash" />{t("documents.remove")}</button>}
+                    {wide && <RowAction icon="history" label={t("documents.versions")} onClick={() => setOpen({ kind: "history", item: d })} />}
+                    {wide && <RowAction icon="trash" danger label={t("documents.remove")} onClick={() => setOpen({ kind: "remove", item: d })} />}
                   </RowMenu>
                 )}
               </td>
