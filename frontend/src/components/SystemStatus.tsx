@@ -22,7 +22,7 @@ export function SystemStatus() {
       return;
     }
     wasLost.current = true;
-    const probe = () => { fetch(`${API_URL}/health`, { cache: "no-store" }).then(() => setReachable(true), () => {}); };
+    const probe = () => { fetch(`${API_URL}/health`, { cache: "no-store" }).then((r) => r.text()).then(() => setReachable(true), () => {}); };
     probe(); // Also runs at once when the computer itself is online again.
     const timer = setInterval(probe, RETRY_MS);
     return () => clearInterval(timer);
