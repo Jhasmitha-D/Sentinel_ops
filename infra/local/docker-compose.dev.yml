@@ -1,0 +1,41 @@
+# Reloads the app when its code changes, without rebuilding or restarting. Add it to the normal file:
+#   docker compose -f infra/local/docker-compose.yml -f infra/local/docker-compose.dev.yml up --build
+# Changed Python packages, the Dockerfiles and new migrations still need that command again.
+# Files are checked by polling, because Windows and macOS do not report changes to the containers.
+
+services:
+  backend:
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+    environment:
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      - ../../backend/app:/srv/app:ro
+
+  worker:
+    command: watchfiles --filter python "python -m app.worker" app
+    environment:
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      - ../../backend/app:/srv/app:ro
+
+  frontend:
+    image: node:22-alpine
+    build: !reset null
+    working_dir: /app
+    # Installs packages only when the list changed, so a restart needs no internet.
+    command: >-
+      sh -c "cmp -s package-lock.json node_modules/.installed
+      || (npm ci --no-audit --no-fund && cp package-lock.json node_modules/.installed);
+      exec npx next dev --webpack"
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      NEXT_TELEMETRY_DISABLED: "1"
+      WATCHPACK_POLLING: "1000"
+    volumes:
+      - ../../frontend:/app
+      - frontend-modules:/app/node_modules
+      - frontend-build:/app/.next
+
+volumes:
+  frontend-modules:
+  frontend-build:

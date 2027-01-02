@@ -25,6 +25,16 @@ The demo has three organisations: Acme, Globex and Initech. Globex and Initech h
 
 Stop with `Ctrl+C`. To also delete the local data, run `docker compose -f infra/local/docker-compose.yml down --volumes`.
 
+### See code changes at once
+
+Add a second file to the start command. Changes to the web app, the API and the worker, also those from `git pull`, then show within seconds and the data stays:
+
+```sh
+docker compose -f infra/local/docker-compose.yml -f infra/local/docker-compose.dev.yml up --build
+```
+
+Pages open more slowly the first time. Run the command again after changes to packages, Dockerfiles or database migrations.
+
 ### AI answers
 
 By default the app uses fixed offline answers that start with "Test answer", so it needs no key and costs nothing. To use a real provider:
