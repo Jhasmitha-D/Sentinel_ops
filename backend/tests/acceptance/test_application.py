@@ -73,10 +73,11 @@ async def test_old_versions_are_never_used_in_answers(admin, browser, word):
     viewer = await browser("viewer@acme.example")
 
     async def updated():
-        events = await viewer.ask(f"What is the {word} limit?")
-        return events if "222" in str(events) else await asyncio.sleep(1)
+        # Only the answer is compared, because the random ids and hashes of other events can hold the same digits.
+        answer = event(await viewer.ask(f"What is the {word} limit?"), "answer")["content"]
+        return answer if "limit is 222" in answer else await asyncio.sleep(1)
 
-    assert "111" not in str(await until(updated, 10))
+    assert "limit is 111" not in await until(updated, 10)
     current = (await admin.get("/api/documents", params={"q": word})).json()[0]
     versions = (await admin.get(f"/api/documents/{current['id']}/versions")).json()
     assert [(v["version"], v["is_current"]) for v in versions] == [(2, True), (1, False)]
