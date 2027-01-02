@@ -154,6 +154,22 @@ async def test_gemini_embeddings_mark_queries_and_documents():
     assert texts == ["task: search result | query: x", "title: none | text: x"]
 
 
+async def test_lm_studio_names_the_task_for_nomic_models_only():
+    seen = []
+    body = {"data": [{"index": 0, "embedding": [1.0] + [0.0] * 767}]}
+    provider = LMStudioProvider(
+        "http://localhost:1234/v1", "development", transport=transport(*[(200, body)] * 3, seen=seen)
+    )
+    await provider.embed("text-embedding-nomic-embed-text-v1.5", ["x"], "query", 768)
+    await provider.embed("text-embedding-nomic-embed-text-v1.5", ["x"], "document", 768)
+    await provider.embed("other", ["x"], "query", 768)
+    assert [json.loads(r.content)["input"] for r in seen] == [
+        ["search_query: x"],
+        ["search_document: x"],
+        ["x"],
+    ]
+
+
 async def test_lm_studio_works_in_development_only():
     body = {"choices": [{"message": {"content": "Hi"}}]}
     provider = LMStudioProvider("http://localhost:1234/v1", "development", transport=transport((200, body)))
