@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import en from "@/locales/en.json";
 import hi from "@/locales/hi.json";
 import ta from "@/locales/ta.json";
@@ -21,40 +21,41 @@ interface I18n {
   date: (iso: string | null | undefined) => string;
 }
 
-const Context = createContext<I18n | null>(null);
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
+const savedLanguage = (): Language => {
+  const saved = localStorage.getItem(STORAGE_KEY) as Language | null;
+  return saved && LANGUAGES.includes(saved) ? saved : "en";
+};
+const setLanguage = (next: Language) => {
+  localStorage.setItem(STORAGE_KEY, next);
+  listeners.forEach((listener) => listener());
+};
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [language, setState] = useState<Language>("en");
-  const setLanguage = useCallback((next: Language) => {
-    setState(next);
-    localStorage.setItem(STORAGE_KEY, next);
-  }, []);
-  useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY) as Language | null;
-    // The server renders in English, so the saved choice can only be applied after that.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (saved && LANGUAGES.includes(saved)) setState(saved);
-  }, []);
-  useEffect(() => { document.documentElement.lang = language; }, [language]);
-
-  const value = useMemo<I18n>(() => {
-    const t: I18n["t"] = (key, values = {}) =>
-      Object.entries(values).reduce((text, [name, v]) => text.replaceAll(`{${name}}`, String(v)), TRANSLATIONS[language][key]);
-    return {
-      language, setLanguage, t,
-      label: (group, code) => {
-        if (!code) return t("common.dash");
-        const key = `${group}.${code}`;
-        return key in en ? t(key as Key) : code;
-      },
-      date: (iso) => iso ? new Intl.DateTimeFormat(LOCALES[language], { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : t("common.dash"),
-    };
-  }, [language, setLanguage]);
-  return <Context value={value}>{children}</Context>;
+function build(language: Language): I18n {
+  const t: I18n["t"] = (key, values = {}) =>
+    Object.entries(values).reduce((text, [name, v]) => text.replaceAll(`{${name}}`, String(v)), TRANSLATIONS[language][key]);
+  return {
+    language, setLanguage, t,
+    label: (group, code) => {
+      if (!code) return t("common.dash");
+      const key = `${group}.${code}`;
+      return key in en ? t(key as Key) : code;
+    },
+    date: (iso) => iso ? new Intl.DateTimeFormat(LOCALES[language], { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)) : t("common.dash"),
+  };
 }
+const I18N: Record<Language, I18n> = { en: build("en"), hi: build("hi"), ta: build("ta") };
 
-export function useI18n() {
-  const value = useContext(Context);
-  if (!value) throw new Error("useI18n needs I18nProvider");
-  return value;
+/** The server renders in English, so each component starts in English too and then takes the saved language. */
+export const useI18n = () => I18N[useSyncExternalStore<Language>(subscribe, savedLanguage, () => "en")];
+
+/** Tells the browser and screen readers which language the page is in. */
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const { language } = useI18n();
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
+  return children;
 }
