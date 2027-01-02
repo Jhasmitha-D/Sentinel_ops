@@ -17,6 +17,7 @@ async function signIn(page: Page, email: string) {
   await page.getByLabel("Password").fill("demo-password-2027");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  await page.waitForLoadState("networkidle"); // Leaving while the dashboard loads would cut its requests off.
   await page.goto("/workspace");
 }
 async function ask(page: Page, text: string) {
@@ -128,6 +129,7 @@ for (const [name, code] of [["हिन्दी", "hi"], ["தமிழ்", "t
     await page.locator("input[type=password]").fill("demo-password-2027");
     await page.locator("button.btn-primary").click();
     await expect(page).toHaveURL(/\/dashboard$/);
+    await page.waitForLoadState("networkidle"); // Leaving while the dashboard loads would cut its requests off.
     await page.goto("/workspace");
     await page.locator("aside select").selectOption(name);
     await ask(page, word);

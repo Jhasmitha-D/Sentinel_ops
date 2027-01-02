@@ -22,9 +22,11 @@ export function SystemStatus() {
       return;
     }
     wasLost.current = true;
-    const timer = setInterval(() => { fetch(`${API_URL}/health`, { cache: "no-store" }).then(() => setReachable(true), () => {}); }, RETRY_MS);
+    const probe = () => { fetch(`${API_URL}/health`, { cache: "no-store" }).then(() => setReachable(true), () => {}); };
+    probe(); // Also runs at once when the computer itself is online again.
+    const timer = setInterval(probe, RETRY_MS);
     return () => clearInterval(timer);
-  }, [lost, t]);
+  }, [lost, online, t]);
   return (
     <>
       {pending > 0 && <div data-testid="activity" aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-1 bg-accent motion-safe:animate-pulse" />}
