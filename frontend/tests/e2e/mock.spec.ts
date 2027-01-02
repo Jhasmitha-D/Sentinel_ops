@@ -66,8 +66,14 @@ test("Organisation-wide Admin: invites, sets grants, approves access and sees ol
   await page.getByRole("link", { name: "Usage" }).click();
   await expect(page.getByText("The monthly cap is reached.")).toBeVisible();
   await page.getByRole("link", { name: "Documents" }).click();
-  await page.getByRole("row", { name: /Acme leave policy/ }).getByRole("button", { name: /More actions/ }).click();
-  await page.getByRole("button", { name: "Version history" }).click();
+  const policy = page.getByRole("row", { name: /Acme leave policy/ });
+  await policy.getByRole("button", { name: "Version history" }).click(); // In the row where there is room.
+  await expect(page.getByRole("dialog").getByText("Version 1")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 800 }); // On a phone, behind one button.
+  await expect(policy.getByRole("button", { name: "Version history" })).toBeHidden();
+  await policy.getByRole("button", { name: /More actions/ }).click();
+  await policy.getByRole("button", { name: "Version history" }).click();
   await expect(page.getByRole("dialog").getByText("Version 1")).toBeVisible();
 });
 
@@ -154,9 +160,11 @@ test("The dashboard shows what needs attention and passes a question on", async 
 
 test("The side panel closes to icons, stays closed, and slides over the page on a phone", async ({ page }) => {
   await signIn(page, "viewer");
+  const spot = await page.getByRole("button", { name: "Close the panel" }).boundingBox();
   await page.getByRole("button", { name: "Close the panel" }).click();
   await page.reload();
   await expect(page.getByRole("button", { name: "Open the panel" })).toBeVisible();
+  expect(await page.getByRole("button", { name: "Open the panel" }).boundingBox()).toEqual(spot);
   await page.getByRole("link", { name: "Documents" }).click();
   await expect(page).toHaveURL(/\/documents$/);
   await page.setViewportSize({ width: 390, height: 800 });

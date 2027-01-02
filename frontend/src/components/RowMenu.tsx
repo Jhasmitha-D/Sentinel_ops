@@ -1,13 +1,21 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { Icon } from "@/components/Icon";
+import { Icon, type IconName } from "@/components/Icon";
 import { useI18n } from "@/lib/i18n";
 
 const GAP = 4;
 
-/** The less common actions of one table row, behind one button. Escape or a click outside closes it. */
-export function RowMenu({ name, children }: { name: string; children: ReactNode }) {
+interface Action { icon: IconName; label: string; danger?: boolean; disabled?: boolean; onClick: () => void }
+
+/** One action inside a RowMenu. In a table too narrow for the words, it is a symbol and the words show on hover. */
+export function RowAction({ icon, label, danger, ...props }: Action) {
+  return <button type="button" title={label} className={`row-action ${danger ? "text-danger" : ""}`} {...props}><Icon name={icon} /><span>{label}</span></button>;
+}
+
+/** The actions of one table row. In a narrow table they are a menu behind one button, which Escape or a click outside closes.
+ * With `many` actions, the words need a wider table. */
+export function RowMenu({ name, many, children }: { name: string; many?: boolean; children: ReactNode }) {
   const { t } = useI18n();
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -29,8 +37,8 @@ export function RowMenu({ name, children }: { name: string; children: ReactNode 
   }, []);
   return (
     <>
-      <button ref={button} type="button" className="btn px-2" aria-label={t("common.more", { name })} popoverTarget={id}><Icon name="more" /></button>
-      <div ref={menu} id={id} popover="auto" onToggle={place} onClick={close} className="fixed inset-auto m-0 w-max max-w-72 rounded-lg border border-line bg-surface p-1 font-normal text-dark shadow-lg">{children}</div>
+      <button ref={button} type="button" className="btn px-2 @3xl:hidden" aria-label={t("common.more", { name })} popoverTarget={id}><Icon name="more" /></button>
+      <div ref={menu} id={id} popover="auto" onToggle={place} onClick={close} className={`row-menu ${many ? "row-menu-many" : ""}`}>{children}</div>
     </>
   );
 }

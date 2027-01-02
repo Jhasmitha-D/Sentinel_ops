@@ -45,10 +45,11 @@ export function SidePanel({ title, user, menu, status, language, onSignOut, chil
       </div>
       {drawer && <div data-testid="backdrop" className="fixed inset-0 z-40 bg-dark/60 md:hidden" onClick={() => setDrawer(false)} />}
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col gap-3 overflow-y-auto bg-dark p-3 text-surface transition-transform md:visible md:sticky md:top-0 md:h-dvh md:shrink-0 md:translate-x-0 ${open ? "md:w-56" : "md:w-16"} ${drawer ? "" : "invisible -translate-x-full"}`}>
-        <div className={`flex items-center gap-2 ${open ? "" : "md:flex-col"}`}>
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-dark"><Icon name="shield" className="size-5" /></span>
+        <div className="flex items-center gap-2">
+          {/* First and always in the same spot, so it stays under the pointer when the panel opens or closes. */}
+          <button type="button" aria-label={t(open ? "panel.close" : "panel.open")} title={t(open ? "panel.close" : "panel.open")} aria-expanded={open} className="hidden size-10 shrink-0 cursor-pointer self-start place-items-center rounded-md hover:bg-main md:grid" onClick={toggle}><Icon name="panel" className="size-5" /></button>
+          <span className={`grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-dark ${open ? "" : "md:hidden"}`}><Icon name="shield" className="size-5" /></span>
           <div className={`min-w-0 flex-1 leading-tight ${words}`}><div className="font-bold">{t("app.name")}</div><div className="truncate text-xs text-light">{title}</div></div>
-          <button type="button" aria-label={t(open ? "panel.close" : "panel.open")} title={t(open ? "panel.close" : "panel.open")} aria-expanded={open} className="hidden cursor-pointer rounded-md p-2 hover:bg-main md:block" onClick={toggle}><Icon name="panel" className="size-5" /></button>
           <button ref={closer} type="button" aria-label={t("panel.close")} className="cursor-pointer rounded-md p-2 hover:bg-main md:hidden" onClick={() => setDrawer(false)}><Icon name="close" className="size-5" /></button>
         </div>
         <nav aria-label={t("menu.label")} className="flex-1 space-y-1">

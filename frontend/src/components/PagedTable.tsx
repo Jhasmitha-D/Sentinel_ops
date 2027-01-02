@@ -28,7 +28,7 @@ export function PagedTable<T>({ list, headers, row, icon }: Props<T>) {
   return (
     <div className="space-y-2">
       {list.items.length === 0 ? <Empty icon={icon} /> : (
-        <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+        <div className="@container overflow-x-auto rounded-lg border border-line bg-surface">
           <table className="table">
             <thead><tr>{headers.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
             <tbody>{list.items.map((item) => label(row(item), headers))}</tbody>
