@@ -4,6 +4,7 @@ Works through the app itself, as people would: an Admin invites, each person acc
 Admins upload, and every account is then checked. Nobody may see anything of another company. Running it again adds only what is missing.
 Needs only Python 3.11 and the demo data of scripts/seed.py. Options, as environment variables:
   API_URL, MAIL_URL   the app and its test mail server
+  CHECKS=off          only add what is missing; use it with a real AI, which answers slowly and in its own words
   DOCUMENTS           a folder with study files; those in STUDY_FILES that exist there are uploaded too
 """
 
@@ -59,6 +60,22 @@ WRITTEN = [
     ("divya.financeadmin", "Quarterly Budget Review", "Finance", "Finance", 2,
      "The marketing budget for the first quarter is 12 lakh rupees. The budget review meeting is on 5 April 2027."),
 ]  # fmt: skip
+
+
+def everyones_guides(company: str, orgadmin: str, leave: int, hours: int) -> list[tuple]:
+    """Answers to the questions that the chat page suggests, for the whole organisation."""
+    return [
+        (orgadmin, f"{company} Lost Laptop Guide", "IT", None, 1,
+         f"What to do if your laptop is lost or stolen at {company}. 1. Report the lost laptop to the IT help desk "
+         f"within {hours} hours. 2. Change your password from another device. 3. Tell your manager. "
+         "IT then locks the laptop and lends you another one."),
+        (orgadmin, f"{company} Leave Guide for Everyone", "HR", None, 1,
+         f"How many days of annual leave you get: every employee at {company} gets {leave} days of annual leave "
+         "a year. Ask your manager for leave at least one week before."),
+    ]  # fmt: skip
+
+
+WRITTEN += everyones_guides("Acme", "priya.appadmin", 24, 2)
 # (uploader, file name, category, department or None for everyone, access level). HTML is sent as text.
 STUDY_FILES = [
     ("priya.appadmin", "esd_notes.pdf", "General", None, 1),
@@ -120,7 +137,7 @@ def other_company(domain: str) -> tuple[dict, list[tuple], dict[str, str]]:
          f"Confidential. Salary band A at {company} starts at {budget // 5} lakh rupees per year."),
         (names["itadmin"], f"{company} Server Patching Runbook", "IT", "IT", 2,
          f"The production servers of {company} are patched every {day} after 22:00."),
-    ]  # fmt: skip
+    ] + everyones_guides(company, names["orgadmin"], leave, budget // 10)  # fmt: skip
     return people, written, {question: f"{company} {title}" for question, title in QUESTIONS.items()}
 
 
@@ -402,7 +419,7 @@ def main() -> None:
         domain: set_up(domain, people, written, STUDY_FILES if domain == "acme" else [], checks)
         for domain, (people, written, _) in plans.items()
     }
-    for domain, (people, _, questions) in plans.items():
+    for domain, (people, _, questions) in plans.items() if os.environ.get("CHECKS") != "off" else ():
         others = [d for d in companies if d != domain]
         foreign = {
             "titles": set().union(*(companies[d]["rules"] for d in others))
