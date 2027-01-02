@@ -24,3 +24,5 @@ backend/.local_storage/
 .DS_Store
 .idea/
 .vscode/
+# Next.js writes this file in development
+frontend/AGENTS.md

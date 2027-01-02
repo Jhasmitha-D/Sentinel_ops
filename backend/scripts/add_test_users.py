@@ -1,7 +1,7 @@
-"""Ten test users with documents, for trying the running local app: python scripts/add_test_users.py
+"""Test users with documents in three companies, for trying the running local app: python scripts/add_test_users.py
 
 Works through the app itself, as people would: an Admin invites, each person accepts the emailed invite,
-Admins upload, and every account is then checked. Running it again adds only what is missing.
+Admins upload, and every account is then checked. Nobody may see anything of another company. Running it again adds only what is missing.
 Needs only Python 3.11 and the demo data of scripts/seed.py. Options, as environment variables:
   API_URL, MAIL_URL   the app and its test mail server
   DOCUMENTS           a folder with study files; those in STUDY_FILES that exist there are uploaded too
@@ -23,7 +23,7 @@ from pathlib import Path
 API = os.environ.get("API_URL", "http://localhost:8000")
 MAIL = os.environ.get("MAIL_URL", "http://localhost:8025")
 FOLDER = Path(os.environ.get("DOCUMENTS") or Path.home() / "Downloads")
-OWNER = ("admin@acme.example", "demo-password-2027")
+OWNER_PASSWORD = "demo-password-2027"
 PASSWORD = "Test-Users-2027"
 LEVELS = {"viewer": 1, "analyst": 2, "admin": 3}
 
@@ -78,12 +78,50 @@ STUDY_FILES = [
     ("divya.financeadmin", "Handling missing data.pdf", "Finance", "Finance", 1),
     ("divya.financeadmin", "nlp-ai23632.html", "Finance", "Finance", 2),
 ]
-# A question whose answer is in the title given, asked by everyone.
+# A question whose answer is in the title given, asked by everyone in Acme.
 QUESTIONS = {
     "How many days of annual leave do employees receive each year?": "Annual Leave Policy",
     "When are the production servers patched?": "Server Patching Runbook",
     "What are hotel expenses limited to per night in rupees?": "Travel Expense Policy",
 }
+
+
+# The same structure in every other company, with its own facts, so a mix-up between companies would show.
+OTHER_PEOPLE = {
+    "orgadmin": ("admin", None),
+    "hradmin": ("admin", ["HR"]),
+    "itadmin": ("admin", ["IT"]),
+    "analyst": ("analyst", ["IT", "Finance"]),
+    "user": ("viewer", ["HR"]),
+}
+OTHER_COMPANIES = {
+    # domain: (first names in the order above, leave days, hotel limit, patch day, badge colour, budget in lakh)
+    "globex": (("fatima", "george", "harini", "imran", "julia"), 18, 7500, "Monday", "green", 31),
+    "initech": (("kavya", "liam", "nisha", "omar", "pooja"), 30, 3200, "Friday", "orange", 47),
+}
+
+
+def other_company(domain: str) -> tuple[dict, list[tuple], dict[str, str]]:
+    """People, written documents and questions of a company that is not Acme."""
+    first_names, leave, hotel, day, colour, budget = OTHER_COMPANIES[domain]
+    names = {level: f"{first}.{level}" for first, level in zip(first_names, OTHER_PEOPLE, strict=True)}
+    people = {names[level]: rights for level, rights in OTHER_PEOPLE.items()}
+    company = domain.title()
+    written = [
+        (names["orgadmin"], f"{company} Visitor Policy", "General", None, 1,
+         f"Every {company} visitor wears a {colour} visitor badge and signs in at reception."),
+        (names["orgadmin"], f"{company} Travel Expense Policy", "Finance", "Finance", 1,
+         f"Hotel expenses are limited to {hotel} rupees per night at {company}."),
+        (names["orgadmin"], f"{company} Budget Review", "Finance", "Finance", 2,
+         f"The {company} marketing budget for the first quarter is {budget} lakh rupees."),
+        (names["hradmin"], f"{company} Annual Leave Policy", "HR", "HR", 1,
+         f"Employees receive {leave} days of annual leave each year at {company}."),
+        (names["hradmin"], f"{company} Salary Bands Confidential", "HR", "HR", 3,
+         f"Confidential. Salary band A at {company} starts at {budget // 5} lakh rupees per year."),
+        (names["itadmin"], f"{company} Server Patching Runbook", "IT", "IT", 2,
+         f"The production servers of {company} are patched every {day} after 22:00."),
+    ]  # fmt: skip
+    return people, written, {question: f"{company} {title}" for question, title in QUESTIONS.items()}
 
 
 class Text(html.parser.HTMLParser):
@@ -186,8 +224,8 @@ class Person:
         return {**answer, **next((e for e in events if e["type"] == "citations"), {}), "type": answer["type"]}
 
 
-def email(name: str) -> str:
-    return f"{name}@acme.example"
+def email(name: str, domain: str) -> str:
+    return f"{name}@{domain}.example"
 
 
 def invite_token(address: str) -> str:
@@ -204,10 +242,10 @@ def invite_token(address: str) -> str:
     raise SystemExit(f"No invite email arrived for {address}.")
 
 
-def create_people(owner: Person, departments: dict[str, str]) -> None:
+def create_people(owner: Person, domain: str, people: dict, departments: dict[str, str]) -> None:
     known = {u["email"]: u["status"] for u in owner.call("GET", "/api/organisation/users?limit=200")[1]}
-    for name, (role, granted) in PEOPLE.items():
-        address = email(name)
+    for name, (role, granted) in people.items():
+        address = email(name, domain)
         if known.get(address) == "active":
             continue
         ids = [departments[d] for d in granted or []]
@@ -227,10 +265,10 @@ def create_people(owner: Person, departments: dict[str, str]) -> None:
             raise SystemExit(f"{address} could not accept the invite: {status} {answer}")
 
 
-def planned_files() -> tuple[list[tuple], list[str]]:
-    files = [(w, t, t + ".md", f"# {t}\n\n{x}\n".encode(), c, d, n) for w, t, c, d, n, x in WRITTEN]
+def planned_files(written: list[tuple], study: list[tuple]) -> tuple[list[tuple], list[str]]:
+    files = [(w, t, t + ".md", f"# {t}\n\n{x}\n".encode(), c, d, n) for w, t, c, d, n, x in written]
     missing = []
-    for who, name, category, department, level in STUDY_FILES:
+    for who, name, category, department, level in study:
         path = FOLDER / name
         if not path.is_file():
             missing.append(name)
@@ -242,31 +280,40 @@ def planned_files() -> tuple[list[tuple], list[str]]:
     return files, missing
 
 
-def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
-    owner = Person(*OWNER)
+class Checks:
+    def __init__(self) -> None:
+        self.count = 0
+        self.problems: list[str] = []
+
+    def that(self, right: bool, problem: str) -> None:
+        self.count += 1
+        if not right:
+            self.problems.append(problem)
+
+
+def set_up(domain: str, people: dict, written: list[tuple], study: list[tuple], checks: Checks) -> dict:
+    """Create what is missing in one company. Returns its signed-in people and its documents that are ready."""
+    owner = Person(email("admin", domain), OWNER_PASSWORD)
     departments = {d["name"]: d["id"] for d in owner.call("GET", "/api/organisation/departments")[1]}
     categories = {c["name"]: c["id"] for c in owner.call("GET", "/api/organisation/categories")[1]}
     if not owner.call("GET", "/api/organisation/settings")[1]["ai_ready"]:
         # Free of charge with the offline answers, which are the local default.
         owner.call("PATCH", "/api/organisation/settings", {"ai_mode": "paid", "confirm_ai_mode": True})
-    create_people(owner, departments)
-    people = {name: Person(email(name)) for name in PEOPLE}
-    print(f"{len(people)} people can sign in.")
+    create_people(owner, domain, people, departments)
+    signed_in = {name: Person(email(name, domain)) for name in people}
 
-    files, missing = planned_files()
+    files, missing = planned_files(written, study)
     there = owner.documents()
-    problems = []
     for who, title, name, data, category, department, level in files:
         if title in there:
             if there[title]["status"] != "failed":
                 continue
             owner.call("DELETE", f"/api/documents/{there[title]['id']}/permanent?confirm=true")
-        status, answer = people[who].upload(
+        status, answer = signed_in[who].upload(
             title, name, data, categories[category], departments.get(department or ""), level
         )
         if status != 202:
-            problems.append(f"Upload of {title} was refused: {status} {answer}")
+            checks.problems.append(f"Upload of {title} was refused: {status} {answer}")
     for _ in range(150):
         there = owner.documents()
         if not any(d["status"] in ("queued", "processing") for d in there.values()):
@@ -277,54 +324,104 @@ def main() -> None:
         if state["status"] == "failed":
             print(f"Not readable, kept as an example of a failed upload: {title}. {state['error']}")
         elif state["status"] != "ready":
-            problems.append(f"{title}: {state['status']} {state.get('error') or ''}")
-    print(f"{len(files)} documents sent. Not found in {FOLDER}: {', '.join(missing) or 'none'}.")
+            checks.problems.append(f"{title}: {state['status']} {state.get('error') or ''}")
+    print(f"{domain}: {len(people)} people can sign in, {len(files)} documents sent.")
+    if missing:
+        print(f"Not found in {FOLDER}: {', '.join(missing)}.")
+    return {
+        "people": signed_in,
+        "departments": departments,
+        "categories": categories,
+        "rules": {t: (d, n) for _, t, _, _, _, d, n in files if there.get(t, {}).get("status") == "ready"},
+        "ids": {d["id"] for d in there.values()},
+    }
 
-    checks = 0
 
-    def check(right: bool, problem: str) -> None:
-        nonlocal checks
-        checks += 1
-        if not right:
-            problems.append(problem)
-
-    ours = {title: (department, level) for _, title, _, _, _, department, level in files}
-    ours = {title: rule for title, rule in ours.items() if there.get(title, {}).get("status") == "ready"}
-    for name, (role, granted) in PEOPLE.items():
-        person = people[name]
-        may = {
-            title
-            for title, (department, level) in ours.items()
-            if level <= LEVELS[role] and (granted is None or department is None or department in granted)
-        }
-        sees = ours.keys() & person.documents().keys()
-        check(sees == may, f"{name} sees the wrong documents: {sorted(sees ^ may)}")
-        for question, title in QUESTIONS.items():
-            answer = person.ask(question)
-            sources = {c["title"] for c in answer.get("citations") or []}
-            check(answer["type"] == "answer", f"{name} got no answer to '{question}': {answer}")
-            check((title in sources) == (title in may), f"{name}, '{question}': sources {sorted(sources)}")
-            check(sources & ours.keys() <= may, f"{name} was shown a source above their rights: {sources}")
-        for path, allowed in {
-            "/api/organisation/users": granted is None,
-            "/api/organisation/settings": granted is None,
-            "/api/incidents": role != "viewer",
-            "/api/audit/logs": role != "viewer",
-            "/api/platform/organisations": False,
-        }.items():
+def check_person(
+    who: str, person: Person, rights: tuple, company: dict, questions: dict, foreign: dict, checks: Checks
+) -> None:
+    role, granted = rights
+    may = {
+        title
+        for title, (department, level) in company["rules"].items()
+        if level <= LEVELS[role] and (granted is None or department is None or department in granted)
+    }
+    documents = person.documents()
+    sees = company["rules"].keys() & documents.keys()
+    checks.that(sees == may, f"{who} sees the wrong documents: {sorted(sees ^ may)}")
+    checks.that({d["id"] for d in documents.values()} <= company["ids"], f"{who} sees another company")
+    for question, title in questions.items():
+        answer = person.ask(question)
+        sources = {c["title"] for c in answer.get("citations") or []}
+        checks.that(answer["type"] == "answer", f"{who} got no answer to '{question}': {answer}")
+        checks.that((title in sources) == (title in may), f"{who}, '{question}': sources {sorted(sources)}")
+        checks.that(
+            sources & company["rules"].keys() <= may,
+            f"{who} was shown a source above their rights: {sources}",
+        )
+        # The offline answers quote what was found, so another company's text would show here.
+        checks.that(
+            not sources & foreign["titles"]
+            and not any(name in str(answer.get("content")) for name in foreign["names"]),
+            f"{who}, '{question}': another company's text",
+        )
+    for path, allowed in {
+        "/api/organisation/users": granted is None,
+        "/api/organisation/settings": granted is None,
+        "/api/incidents": role != "viewer",
+        "/api/audit/logs": role != "viewer",
+        "/api/platform/organisations": False,
+    }.items():
+        status, _ = person.call("GET", path)
+        checks.that((status == 200) == allowed, f"{who}, {path}: status {status}")
+    if granted is None:
+        people = person.call("GET", "/api/organisation/users?limit=200")[1]
+        domain = who.split("@")[1]
+        strangers = [u["email"] for u in people if u["email"].split("@")[1] not in (domain, "shared.example")]
+        checks.that(not strangers, f"{who} sees people of another company: {strangers}")
+        for path in (
+            f"/api/documents/{foreign['id']}/versions",
+            f"/api/documents/{foreign['id']}/versions/1/file",
+        ):
             status, _ = person.call("GET", path)
-            check((status == 200) == allowed, f"{name}, {path}: status {status}")
-        foreign = next((d for d in departments if granted and d not in granted), None)
-        if foreign:
-            status, _ = person.upload("No", "no.md", b"no", categories["General"], departments[foreign], 1)
-            check(status == 403, f"{name} uploading to {foreign}: status {status}")
-    print(f"{checks} checks, {len(problems)} problems.")
-    for problem in problems:
+            checks.that(status == 404, f"{who} opening another company's document: status {status}")
+        status, _ = person.call("DELETE", f"/api/documents/{foreign['id']}?confirm=true")
+        checks.that(status == 404, f"{who} archiving another company's document: status {status}")
+    other = next((d for d in company["departments"] if granted and d not in granted), None)
+    if other:
+        general, department = company["categories"]["General"], company["departments"][other]
+        status, _ = person.upload("No", "no.md", b"no", general, department, 1)
+        checks.that(status == 403, f"{who} uploading to {other}: status {status}")
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    plans = {"acme": (PEOPLE, WRITTEN, QUESTIONS)} | {d: other_company(d) for d in OTHER_COMPANIES}
+    checks = Checks()
+    companies = {
+        domain: set_up(domain, people, written, STUDY_FILES if domain == "acme" else [], checks)
+        for domain, (people, written, _) in plans.items()
+    }
+    for domain, (people, _, questions) in plans.items():
+        others = [d for d in companies if d != domain]
+        foreign = {
+            "titles": set().union(*(companies[d]["rules"] for d in others))
+            - companies[domain]["rules"].keys(),
+            "names": [d.title() for d in others],
+            "id": next(iter(companies[others[0]]["ids"])),
+        }
+        for name, rights in people.items():
+            person = companies[domain]["people"][name]
+            check_person(email(name, domain), person, rights, companies[domain], questions, foreign, checks)
+    print(f"{checks.count} checks, {len(checks.problems)} problems.")
+    for problem in checks.problems:
         print(" -", problem)
     print(f"\nPassword of every person below: {PASSWORD}")
-    for name, (role, granted) in PEOPLE.items():
-        print(f"  {email(name):36} {role:8} {', '.join(granted) if granted else 'whole organisation'}")
-    if problems:
+    for domain, (people, _, _) in plans.items():
+        for name, (role, granted) in people.items():
+            covers = ", ".join(granted) if granted else "whole organisation"
+            print(f"  {email(name, domain):36} {role:8} {covers}")
+    if checks.problems:
         raise SystemExit(1)
 
 
