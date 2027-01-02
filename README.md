@@ -21,6 +21,8 @@ This starts PostgreSQL with pgvector, creates the tables and demo data, then sta
 
 Sign in as `admin@acme.example`, `hr-admin@acme.example`, `analyst@acme.example` or `viewer@acme.example`, or as `both@shared.example`, who belongs to two organisations. The password is `demo-password-2027`. The platform admin is `platform@example.com` with the password `local-platform-password`. Platform admins and, by default, Admins of new organisations set up an authenticator app at the first sign-in.
 
+The demo has three organisations: Acme, Globex and Initech. Globex and Initech have the same accounts under `globex.example` and `initech.example`. To add 20 more people at every level, with documents, run `python backend/scripts/add_test_users.py` while the app runs; it prints their logins and checks that nobody sees another organisation's data.
+
 Stop with `Ctrl+C`. To also delete the local data, run `docker compose -f infra/local/docker-compose.yml down --volumes`.
 
 ### AI answers

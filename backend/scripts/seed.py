@@ -1,7 +1,7 @@
 """Demo data for local development: python scripts/seed.py
 
-Creates the platform admin, two organisations with three departments and every role, one person who
-belongs to both, and six months of sample cloud costs. Running it again changes nothing.
+Creates the platform admin, three organisations with three departments and every role, one person
+who belongs to the first two, and six months of sample cloud costs. Running it again changes nothing.
 Every demo person has the password in DEMO_PASSWORD, or the default below.
 """
 
@@ -35,7 +35,11 @@ from app.db.session import get_engine, identity_session, system_session  # noqa:
 from scripts.create_platform_admin import create_platform_admin  # noqa: E402
 
 DEFAULT_PASSWORD = "demo-password-2027"
-ORGANISATIONS = {"Acme Demo": "acme.example", "Globex Demo": "globex.example"}
+ORGANISATIONS = {
+    "Acme Demo": "acme.example",
+    "Globex Demo": "globex.example",
+    "Initech Demo": "initech.example",
+}
 DEPARTMENTS = ("HR", "IT", "Finance")
 CATEGORIES = {"HR": "hr_policy", "IT": "it_policy", "Finance": "finops_ops", "General": "general_policy"}
 SERVICES = {
@@ -148,8 +152,9 @@ async def _organisation(name: str, domain: str, hashed: str, seed: int) -> bool:
         await db.commit()
     for person, (role, everywhere, granted) in PEOPLE.items():
         await _person(tenant.id, f"{person}@{domain}", hashed, departments, role, everywhere, granted)
-    role, granted = ("analyst", ("HR",)) if seed == 1 else ("viewer", ("Finance",))
-    await _person(tenant.id, SHARED_PERSON, hashed, departments, role, False, granted)
+    if seed <= 2:
+        role, granted = ("analyst", ("HR",)) if seed == 1 else ("viewer", ("Finance",))
+        await _person(tenant.id, SHARED_PERSON, hashed, departments, role, False, granted)
     return True
 
 
